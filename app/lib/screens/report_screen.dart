@@ -1,4 +1,4 @@
- import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 
 class ReportScreen extends StatefulWidget {
   const ReportScreen({super.key});
@@ -16,7 +16,7 @@ class _ReportScreenState extends State<ReportScreen> {
     final period = isWeekly ? '이번 주' : '오늘';
     final walkTime = isWeekly ? '2시간 10분' : '23분';
     final alertCount = isWeekly ? 17 : 4;
-    final dangerRate = isWeekly ? '76%' : '75%';
+    final avgTiming = isWeekly ? '1.4초 전' : '1.3초 전';
 
     return Scaffold(
       backgroundColor: const Color(0xFFF4F4F2),
@@ -27,7 +27,6 @@ class _ReportScreenState extends State<ReportScreen> {
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
-          // 일간 / 주간 전환 버튼
           SegmentedButton<bool>(
             segments: const [
               ButtonSegment(value: false, label: Text('일간')),
@@ -43,7 +42,7 @@ class _ReportScreenState extends State<ReportScreen> {
           const SizedBox(height: 12),
           HeadlineCard(text: '$period 히퍼가 위험한 순간을\n$alertCount번 알려줬어요'),
           const SizedBox(height: 12),
-          StatsCard(walkTime: walkTime, alertCount: '$alertCount회', dangerRate: dangerRate),
+          StatsCard(walkTime: walkTime, alertCount: '$alertCount회', avgTiming: avgTiming),
           const SizedBox(height: 12),
           const WeeklyChartCard(),
           const SizedBox(height: 12),
@@ -54,7 +53,6 @@ class _ReportScreenState extends State<ReportScreen> {
   }
 }
 
-// 맨 위 한 줄 요약 카드
 class HeadlineCard extends StatelessWidget {
   const HeadlineCard({super.key, required this.text});
 
@@ -80,7 +78,7 @@ class HeadlineCard extends StatelessWidget {
             child: const Icon(Icons.sentiment_satisfied_alt, color: Color(0xFF1F4FD1), size: 36),
           ),
           const SizedBox(width: 14),
-          Expanded(   // 글자가 길면 다음 줄로 넘어가도록 남은 폭을 다 줌
+          Expanded(
             child: Text(
               text,
               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, height: 1.4),
@@ -92,18 +90,17 @@ class HeadlineCard extends StatelessWidget {
   }
 }
 
-// 숫자 3개 카드
 class StatsCard extends StatelessWidget {
   const StatsCard({
     super.key,
     required this.walkTime,
     required this.alertCount,
-    required this.dangerRate,
+    required this.avgTiming,
   });
 
   final String walkTime;
   final String alertCount;
-  final String dangerRate;
+  final String avgTiming;
 
   @override
   Widget build(BuildContext context) {
@@ -117,7 +114,7 @@ class StatsCard extends StatelessWidget {
         children: [
           Expanded(child: StatItem(label: '폰 보며 걷기', value: walkTime)),
           Expanded(child: StatItem(label: '받은 경고', value: alertCount)),
-          Expanded(child: StatItem(label: "'위험했어요'", value: dangerRate)),
+          Expanded(child: StatItem(label: '평균 경고 시점', value: avgTiming)),
         ],
       ),
     );
@@ -142,7 +139,6 @@ class StatItem extends StatelessWidget {
   }
 }
 
-// 요일별 막대그래프
 class WeeklyChartCard extends StatelessWidget {
   const WeeklyChartCard({super.key});
 
@@ -166,19 +162,18 @@ class WeeklyChartCard extends StatelessWidget {
             height: 140,
             child: Row(
               children: [
-                // i = 0부터 6까지, 요일 하나마다 막대 하나
                 for (int i = 0; i < days.length; i++)
                   Expanded(
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 5),
                       child: Column(
-                        mainAxisAlignment: MainAxisAlignment.end,   // 아래에서부터 쌓기
+                        mainAxisAlignment: MainAxisAlignment.end,
                         children: [
                           Text('${counts[i]}', style: const TextStyle(fontSize: 11, color: Color(0xFF5F5F5A))),
                           const SizedBox(height: 4),
                           Container(
-                            width: double.infinity,        // 칸 폭 꽉 채우기
-                            height: counts[i] * 20.0,      // 횟수만큼 높이
+                            width: double.infinity,
+                            height: counts[i] * 20.0,
                             decoration: const BoxDecoration(
                               color: Color(0xFF1F4FD1),
                               borderRadius: BorderRadius.vertical(top: Radius.circular(6)),
@@ -199,7 +194,6 @@ class WeeklyChartCard extends StatelessWidget {
   }
 }
 
-// 가장 위험했던 순간
 class WorstMomentCard extends StatelessWidget {
   const WorstMomentCard({super.key});
 
@@ -218,7 +212,7 @@ class WorstMomentCard extends StatelessWidget {
           SizedBox(height: 6),
           Text('목요일 08:42 · 정면에 사람', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
           SizedBox(height: 2),
-          Text("충돌 1.2초 전에 경고 · '위험했어요' 응답", style: TextStyle(fontSize: 13, color: Color(0xFF5F5F5A))),
+          Text('충돌 1.2초 전에 경고 · 진동 + 배너', style: TextStyle(fontSize: 13, color: Color(0xFF5F5F5A))),
         ],
       ),
     );

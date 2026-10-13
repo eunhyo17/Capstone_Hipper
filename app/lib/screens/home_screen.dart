@@ -11,23 +11,19 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   final List<AlertItem> alerts = [
-    AlertItem(id: 1, title: '정면에 사람', time: '08:42 · 충돌 1.2초 전', isDanger: true),
-    AlertItem(id: 2, title: '왼쪽 앞 기둥', time: '08:37 · 충돌 2.4초 전', isDanger: false),
-    AlertItem(id: 3, title: '횡단보도 진입', time: '08:31', isDanger: false),
+    const AlertItem(title: '정면에 사람', time: '08:42 · 충돌 1.2초 전', isDanger: true),
+    const AlertItem(title: '왼쪽 앞 기둥', time: '08:37 · 충돌 2.4초 전', isDanger: false),
+    const AlertItem(title: '횡단보도 진입', time: '08:31', isDanger: false),
   ];
-
-  // 경고 기준: 충돌 몇 초 전에 경고할지 (피드백에 따라 바뀜)
-  double threshold = 2.0;
 
   static const testTitles = ['정면에 사람', '오른쪽 앞 자전거', '정면 기둥'];
 
   @override
   void initState() {
     super.initState();
-    NotificationService.onFeedback = handleFeedback;
-    WidgetsBinding.instance.addPostFrameCallback((_) { 
-      NotificationService.requestPermission(); 
-    });     
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      NotificationService.requestPermission();
+    });
   }
 
   String nowText() {
@@ -37,10 +33,8 @@ class _HomeScreenState extends State<HomeScreen> {
     return '$hh:$mm';
   }
 
-  // 경고 1건 만들기
   AlertItem makeAlert() {
     return AlertItem(
-      id: DateTime.now().millisecondsSinceEpoch,
       title: testTitles[alerts.length % testTitles.length],
       time: '${nowText()} · 충돌 1.2초 전',
       isDanger: true,
@@ -48,6 +42,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   // 지금 바로: 목록 추가 + 배너
+  // (나중에 히퍼가 블루투스로 신호를 보내면 이 함수를 부르면 됨)
   void sendAlert() {
     final item = makeAlert();
     setState(() {
@@ -56,7 +51,6 @@ class _HomeScreenState extends State<HomeScreen> {
     NotificationService.showAlert(
       title: '⚠️ ${item.title}',
       body: '충돌 1.2초 전 · 고개를 들어 앞을 확인하세요',
-      payload: '${item.id}',
     );
   }
 
@@ -69,36 +63,10 @@ class _HomeScreenState extends State<HomeScreen> {
     NotificationService.scheduleAlert(
       title: '⚠️ ${item.title}',
       body: '충돌 1.2초 전 · 고개를 들어 앞을 확인하세요',
-      payload: '${item.id}',
       delay: const Duration(seconds: 5),
     );
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('5초 뒤에 경고가 와요. 홈 화면으로 나가 보세요!')),
-    );
-  }
-
-  // 배너의 '위험했어요 / 괜찮았어요' 버튼을 누르면 실행
-  void handleFeedback(String action, String? payload) {
-    final id = int.tryParse(payload ?? '');
-
-    setState(() {
-      for (final alert in alerts) {
-        if (alert.id == id) {
-          alert.feedback = action == 'danger' ? '위험했어요' : '괜찮았어요';
-        }
-      }
-
-      if (action == 'danger') {
-        threshold = threshold + 0.1;
-      } else {
-        threshold = threshold - 0.1;
-      }
-      threshold = threshold.clamp(1.0, 3.0).toDouble();
-    });
-
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('피드백 반영! 이제 충돌 ${threshold.toStringAsFixed(1)}초 전에 경고해요')),
     );
   }
 
@@ -127,7 +95,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ],
           ),
           const SizedBox(height: 12),
-          ModeCard(threshold: threshold),
+          const ModeCard(),
           const SizedBox(height: 12),
           RecentAlertsCard(alerts: alerts),
           const SizedBox(height: 20),
@@ -211,9 +179,7 @@ class SummaryCard extends StatelessWidget {
 }
 
 class ModeCard extends StatelessWidget {
-  const ModeCard({super.key, required this.threshold});
-
-  final double threshold;
+  const ModeCard({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -226,15 +192,12 @@ class ModeCard extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Column(
+          const Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('경고 모드', style: TextStyle(fontSize: 13, color: Color(0xFF5F5F5A))),
-              const SizedBox(height: 2),
-              Text(
-                '인도 · 충돌 ${threshold.toStringAsFixed(1)}초 전 경고',
-                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-              ),
+              Text('경고 모드', style: TextStyle(fontSize: 13, color: Color(0xFF5F5F5A))),
+              SizedBox(height: 2),
+              Text('인도 · 민감도 보통', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
             ],
           ),
           OutlinedButton(
@@ -279,8 +242,6 @@ class AlertRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final subText = alert.feedback == null ? alert.time : '${alert.time} · ${alert.feedback}';
-
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(
@@ -291,7 +252,7 @@ class AlertRow extends StatelessWidget {
             children: [
               Text(alert.title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
               const SizedBox(height: 2),
-              Text(subText, style: const TextStyle(fontSize: 12, color: Color(0xFF5F5F5A))),
+              Text(alert.time, style: const TextStyle(fontSize: 12, color: Color(0xFF5F5F5A))),
             ],
           ),
           LevelBadge(isDanger: alert.isDanger),

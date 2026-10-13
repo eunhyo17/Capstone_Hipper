@@ -1,15 +1,12 @@
+// 경고 1건의 정보
 class AlertItem {
-  AlertItem({
-    required this.id,
+  const AlertItem({
     required this.title,
     required this.time,
     required this.isDanger,
-    this.feedback,
   });
 
-  final int id;           // 경고마다 고유 번호 (피드백이 어느 경고 것인지 찾을 때 씀)
-  final String title;
-  final String time;
-  final bool isDanger;
-  String? feedback;       // null = 아직 피드백 없음. ? = "비어 있을 수도 있음"
+  final String title;    // 예: '정면에 사람'
+  final String time;     // 예: '08:42 · 충돌 1.2초 전'
+  final bool isDanger;   // true = 위험, false = 주의
 }
