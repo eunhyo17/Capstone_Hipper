@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-// 검색된 히퍼 1대의 정보 (지금은 가짜 데이터, 나중에 블루투스 검색 결과로 교체)
 class FoundDevice {
   const FoundDevice({
     required this.name,
@@ -9,8 +8,8 @@ class FoundDevice {
   });
 
   final String name;
-  final int battery;      // 배터리 %
-  final bool isStrong;    // 신호 강함 / 약함
+  final int battery;
+  final bool isStrong;
 }
 
 class DeviceScreen extends StatefulWidget {
@@ -21,10 +20,10 @@ class DeviceScreen extends StatefulWidget {
 }
 
 class _DeviceScreenState extends State<DeviceScreen> {
-  bool isSearching = true;          // 검색 중인지
-  List<FoundDevice> devices = [];   // 찾은 기기 목록
-  String? connectingName;           // 지금 연결 중인 기기 이름 (없으면 null)
-  String? connectedName;            // 연결된 기기 이름 (없으면 null)
+  bool isSearching = true;
+  List<FoundDevice> devices = [];
+  String? connectingName;
+  String? connectedName;
 
   static const fakeDevices = [
     FoundDevice(name: 'Hipper-Puang-01', battery: 82, isStrong: true),
@@ -37,7 +36,6 @@ class _DeviceScreenState extends State<DeviceScreen> {
     startSearch();
   }
 
-  // 검색 시작 → 2초 뒤 기기 2대 "발견"
   void startSearch() {
     setState(() {
       isSearching = true;
@@ -52,7 +50,6 @@ class _DeviceScreenState extends State<DeviceScreen> {
     });
   }
 
-  // 연결 → 1.5초 뒤 "연결됨"
   void connect(FoundDevice device) {
     setState(() {
       connectingName = device.name;
@@ -79,7 +76,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.white,
-      body: SafeArea(   // 노치·상태바에 안 가리게
+      body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
           child: Column(
@@ -93,31 +90,31 @@ class _DeviceScreenState extends State<DeviceScreen> {
               ),
               const SizedBox(height: 20),
 
-              // 안내 그림 자리 (나중에 푸앙이 이미지로 교체)
+              // ③ 안내 그림 (사진)
               Container(
                 height: 160,
                 decoration: BoxDecoration(
                   color: const Color(0xFFF4F4F2),
                   borderRadius: BorderRadius.circular(16),
                 ),
-                child: const Center(
-                  child: Icon(Icons.phone_iphone, size: 80, color: Color(0xFF1F4FD1)),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(16),
+                  child: Image.asset('assets/images/connect_guide.png', fit: BoxFit.contain),
                 ),
               ),
               const SizedBox(height: 24),
 
-              // "근처의 히퍼" + 오른쪽에 검색 중 표시
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   const Text('근처의 히퍼', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
-                  if (isSearching)   // 검색 중일 때만 보여줌
+                  if (isSearching)
                     const Row(
                       children: [
                         SizedBox(
                           width: 14,
                           height: 14,
-                          child: CircularProgressIndicator(strokeWidth: 2),   // 빙글빙글 로딩
+                          child: CircularProgressIndicator(strokeWidth: 2),
                         ),
                         SizedBox(width: 6),
                         Text('검색 중…', style: TextStyle(fontSize: 13, color: Color(0xFF5F5F5A))),
@@ -127,7 +124,6 @@ class _DeviceScreenState extends State<DeviceScreen> {
               ),
               const SizedBox(height: 12),
 
-              // 기기 목록 (남는 공간을 다 차지)
               Expanded(
                 child: ListView(
                   children: [
@@ -147,7 +143,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
               ),
 
               OutlinedButton(
-                onPressed: isSearching ? null : startSearch,   // 검색 중엔 못 누르게 (null = 비활성)
+                onPressed: isSearching ? null : startSearch,
                 style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
                 child: const Text('다시 찾기'),
               ),
@@ -165,7 +161,6 @@ class _DeviceScreenState extends State<DeviceScreen> {
   }
 }
 
-// 기기 한 줄
 class DeviceTile extends StatelessWidget {
   const DeviceTile({
     super.key,
@@ -179,18 +174,17 @@ class DeviceTile extends StatelessWidget {
   final FoundDevice device;
   final bool isConnecting;
   final bool isConnected;
-  final VoidCallback onConnect;      // VoidCallback = "값을 안 받는 함수" 타입
+  final VoidCallback onConnect;
   final VoidCallback onDisconnect;
 
   @override
   Widget build(BuildContext context) {
-    final dim = !device.isStrong;   // 신호 약하면 흐리게
+    final dim = !device.isStrong;
     final signal = device.isStrong ? '강함' : '약함';
     final subText = isConnected
         ? '연결됨 · 배터리 ${device.battery}%'
         : '신호 $signal · 배터리 ${device.battery}%';
 
-    // 상태에 따라 오른쪽 버튼이 달라짐
     Widget button;
     if (isConnecting) {
       button = const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2));
@@ -213,7 +207,7 @@ class DeviceTile extends StatelessWidget {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: bgColor,
-        border: Border.all(color: const Color(0xFFE4E4E0)),   // 테두리
+        border: Border.all(color: const Color(0xFFE4E4E0)),
         borderRadius: BorderRadius.circular(14),
       ),
       child: Row(
@@ -225,9 +219,13 @@ class DeviceTile extends StatelessWidget {
               color: const Color(0xFFF4F4F2),
               borderRadius: BorderRadius.circular(12),
             ),
-            child: Icon(
-              Icons.smart_toy_outlined,
-              color: dim ? const Color(0xFFBDBDB8) : const Color(0xFF1F4FD1),
+            // ④ 기기 목록 사진 (신호 약하면 흐리게)
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Opacity(
+                opacity: dim ? 0.4 : 1.0,
+                child: Image.asset('assets/images/puang.png', fit: BoxFit.cover),
+              ),
             ),
           ),
           const SizedBox(width: 12),
