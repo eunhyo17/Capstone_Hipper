@@ -92,14 +92,14 @@ class _DeviceScreenState extends State<DeviceScreen> {
 
               // ③ 안내 그림 (사진)
               Container(
-                height: 160,
+                height: MediaQuery.of(context).size.height * 0.4,
                 decoration: BoxDecoration(
                   color: const Color(0xFFF4F4F2),
                   borderRadius: BorderRadius.circular(16),
                 ),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(16),
-                  child: Image.asset('assets/images/connect_guide.png', fit: BoxFit.contain),
+                  child: Image.asset('assets/images/connect_guide.png', fit: BoxFit.cover, alignment: Alignment.topCenter),
                 ),
               ),
               const SizedBox(height: 24),
