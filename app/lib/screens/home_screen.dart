@@ -41,8 +41,6 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // 지금 바로: 목록 추가 + 배너
-  // (나중에 히퍼가 블루투스로 신호를 보내면 이 함수를 부르면 됨)
   void sendAlert() {
     final item = makeAlert();
     setState(() {
@@ -54,7 +52,6 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // 시연용: iOS에 5초 뒤 배너 예약
   void sendAlertLater() {
     final item = makeAlert();
     setState(() {
@@ -135,7 +132,11 @@ class DeviceCard extends StatelessWidget {
               color: const Color(0xFFE3EAFB),
               borderRadius: BorderRadius.circular(16),
             ),
-            child: const Icon(Icons.smart_toy_outlined, color: Color(0xFF1F4FD1), size: 32),
+            // 푸앙이 사진
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: Image.asset('assets/images/puang.png', fit: BoxFit.cover),
+            ),
           ),
           const SizedBox(width: 14),
           const Column(
