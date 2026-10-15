@@ -75,7 +75,7 @@ class HeadlineCard extends StatelessWidget {
               color: const Color(0xFFE3EAFB),
               borderRadius: BorderRadius.circular(16),
             ),
-            child: const Icon(Icons.sentiment_satisfied_alt, color: Color(0xFF1F4FD1), size: 36),
+            child: ClipRRect(borderRadius: BorderRadius.circular(16), child: Image.asset('assets/images/puang_happy.png', fit: BoxFit.cover)),
           ),
           const SizedBox(width: 14),
           Expanded(
