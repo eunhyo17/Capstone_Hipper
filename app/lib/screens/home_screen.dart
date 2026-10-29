@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import '../models/alert_item.dart';
+import '../models/alert_store.dart';
 import '../models/app_settings.dart';
 import '../services/notification_service.dart';
 import 'settings_screen.dart';
 
-// 상태 뱃지 모양 (글자 + 배경색 + 글자색)
 class StatusStyle {
   const StatusStyle(this.label, this.bg, this.fg);
 
@@ -13,7 +13,6 @@ class StatusStyle {
   final Color fg;
 }
 
-// isOn + deviceState 조합으로 지금 상태를 정하는 함수
 StatusStyle statusOf(bool isOn, DeviceState state) {
   if (state == DeviceState.reconnecting) {
     return const StatusStyle('다시 연결 중', Color(0xFFFCE7DC), Color(0xFF9A3412));
@@ -27,6 +26,11 @@ StatusStyle statusOf(bool isOn, DeviceState state) {
   return const StatusStyle('지키는 중', Color(0xFFE3EAFB), Color(0xFF163A9E));
 }
 
+// 같은 날인지 확인
+bool isSameDay(DateTime a, DateTime b) {
+  return a.year == b.year && a.month == b.month && a.day == b.day;
+}
+
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
@@ -35,13 +39,8 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  final List<AlertItem> alerts = [
-    const AlertItem(title: '정면에 사람', time: '08:42 · 충돌 1.2초 전', isDanger: true),
-    const AlertItem(title: '왼쪽 앞 기둥', time: '08:37 · 충돌 2.4초 전', isDanger: false),
-    const AlertItem(title: '횡단보도 진입', time: '08:31', isDanger: false),
-  ];
-
   static const testTitles = ['정면에 사람', '오른쪽 앞 자전거', '정면 기둥'];
+  static const testTtcs = [1.2, 2.4, 1.7];   // 테스트용 충돌까지 시간
 
   @override
   void initState() {
@@ -51,25 +50,20 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
-  String nowText() {
-    final now = DateTime.now();
-    final hh = now.hour.toString().padLeft(2, '0');
-    final mm = now.minute.toString().padLeft(2, '0');
-    return '$hh:$mm';
-  }
-
   AlertItem makeAlert() {
+    final i = AlertStore.alerts.value.length % testTitles.length;
+    final ttc = testTtcs[i];
     return AlertItem(
-      title: testTitles[alerts.length % testTitles.length],
-      time: '${nowText()} · 충돌 1.2초 전',
-      isDanger: true,
+      title: testTitles[i],
+      time: DateTime.now(),
+      ttc: ttc,
+      isDanger: ttc < 2.0,   // 2초보다 짧으면 위험
     );
   }
 
-  // 지금 경고가 올 수 있는 상태인지 확인 (아니면 이유를 안내)
   bool canAlert() {
     final state = AppSettings.deviceState.value;
-    String? reason;   // ? = 비어 있을 수도 있음
+    String? reason;
 
     if (state == DeviceState.reconnecting) {
       reason = '히퍼와 연결이 끊겨 있어요';
@@ -87,24 +81,20 @@ class _HomeScreenState extends State<HomeScreen> {
   void sendAlert() {
     if (!canAlert()) return;
     final item = makeAlert();
-    setState(() {
-      alerts.insert(0, item);
-    });
+    AlertStore.add(item);   // 공용 목록에 추가 → 홈·리포트 둘 다 자동 갱신
     NotificationService.showAlert(
       title: '⚠️ ${item.title}',
-      body: '충돌 1.2초 전 · 고개를 들어 앞을 확인하세요',
+      body: '충돌 ${item.ttc.toStringAsFixed(1)}초 전 · 고개를 들어 앞을 확인하세요',
     );
   }
 
   void sendAlertLater() {
     if (!canAlert()) return;
     final item = makeAlert();
-    setState(() {
-      alerts.insert(0, item);
-    });
+    AlertStore.add(item);
     NotificationService.scheduleAlert(
       title: '⚠️ ${item.title}',
-      body: '충돌 1.2초 전 · 고개를 들어 앞을 확인하세요',
+      body: '충돌 ${item.ttc.toStringAsFixed(1)}초 전 · 고개를 들어 앞을 확인하세요',
       delay: const Duration(seconds: 5),
     );
     ScaffoldMessenger.of(context).showSnackBar(
@@ -131,40 +121,49 @@ class _HomeScreenState extends State<HomeScreen> {
         ],
         backgroundColor: const Color(0xFFF4F4F2),
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          const DeviceCard(),
-          const SizedBox(height: 12),
-          Row(
+      // 경고 목록이 바뀔 때마다 다시 그리기
+      body: ValueListenableBuilder<List<AlertItem>>(
+        valueListenable: AlertStore.alerts,
+        builder: (context, alerts, _) {
+          final now = DateTime.now();
+          final todayCount = alerts.where((a) => isSameDay(a.time, now)).length;
+
+          return ListView(
+            padding: const EdgeInsets.all(20),
             children: [
-              const Expanded(
-                child: SummaryCard(label: '오늘 폰 보며 걸은 시간', value: '23분'),
+              const DeviceCard(),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  const Expanded(
+                    child: SummaryCard(label: '오늘 폰 보며 걸은 시간', value: '23분'),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: SummaryCard(label: '오늘 받은 경고', value: '$todayCount회'),
+                  ),
+                ],
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: SummaryCard(label: '오늘 받은 경고', value: '${alerts.length}회'),
+              const SizedBox(height: 12),
+              const MonitorSwitchCard(),
+              const SizedBox(height: 12),
+              RecentAlertsCard(alerts: alerts.take(5).toList()),   // 최근 5개만
+              const SizedBox(height: 20),
+              FilledButton.icon(
+                onPressed: sendAlertLater,
+                icon: const Icon(Icons.timer_outlined),
+                label: const Text('5초 뒤 위험 신호 보내기 (시연용)'),
               ),
+              const SizedBox(height: 8),
+              OutlinedButton(
+                onPressed: sendAlert,
+                child: const Text('지금 바로 경고 보내기'),
+              ),
+              const SizedBox(height: 16),
+              const DemoStateCard(),
             ],
-          ),
-          const SizedBox(height: 12),
-          const MonitorSwitchCard(),
-          const SizedBox(height: 12),
-          RecentAlertsCard(alerts: alerts),
-          const SizedBox(height: 20),
-          FilledButton.icon(
-            onPressed: sendAlertLater,
-            icon: const Icon(Icons.timer_outlined),
-            label: const Text('5초 뒤 위험 신호 보내기 (시연용)'),
-          ),
-          const SizedBox(height: 8),
-          OutlinedButton(
-            onPressed: sendAlert,
-            child: const Text('지금 바로 경고 보내기'),
-          ),
-          const SizedBox(height: 16),
-          const DemoStateCard(),   // ← 시연용 상태 바꾸기
-        ],
+          );
+        },
       ),
     );
   }
@@ -175,7 +174,6 @@ class DeviceCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // 값 두 개(isOn, deviceState) 중 하나라도 바뀌면 다시 그리기
     return ListenableBuilder(
       listenable: Listenable.merge([AppSettings.isOn, AppSettings.deviceState]),
       builder: (context, _) {
@@ -202,7 +200,7 @@ class DeviceCard extends StatelessWidget {
                 ),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(16),
-                  child: Opacity(   // 연결 끊기면 사진을 흐리게
+                  child: Opacity(
                     opacity: state == DeviceState.reconnecting ? 0.4 : 1.0,
                     child: Image.asset('assets/images/puang.png', fit: BoxFit.cover),
                   ),
@@ -258,7 +256,6 @@ class MonitorSwitchCard extends StatelessWidget {
         final isOn = AppSettings.isOn.value;
         final state = AppSettings.deviceState.value;
 
-        // 상태에 맞는 설명 문구
         String subText;
         if (state == DeviceState.reconnecting) {
           subText = '연결되면 다시 앞을 지켜봐요';
@@ -302,7 +299,6 @@ class MonitorSwitchCard extends StatelessWidget {
   }
 }
 
-// 시연용: 히퍼 상태를 직접 바꿔보는 버튼 (블루투스 연결 후에는 지워도 됨)
 class DemoStateCard extends StatelessWidget {
   const DemoStateCard({super.key});
 
@@ -402,7 +398,7 @@ class AlertRow extends StatelessWidget {
             children: [
               Text(alert.title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
               const SizedBox(height: 2),
-              Text(alert.time, style: const TextStyle(fontSize: 12, color: Color(0xFF5F5F5A))),
+              Text(alert.timeText, style: const TextStyle(fontSize: 12, color: Color(0xFF5F5F5A))),
             ],
           ),
           LevelBadge(isDanger: alert.isDanger),
