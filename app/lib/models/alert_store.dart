@@ -1,21 +1,55 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'alert_item.dart';
 
-// 앱 전체가 같이 쓰는 경고 기록 (지금은 예시 + 테스트 버튼, 나중엔 블루투스로 들어온 경고)
 class AlertStore {
-  static final alerts = ValueNotifier<List<AlertItem>>(_samples());
+  static final alerts = ValueNotifier<List<AlertItem>>([]);
 
-  // 새 경고 추가 (맨 앞에 넣기)
-  static void add(AlertItem item) {
-    // 새 목록으로 바꿔 끼워야 ValueNotifier가 "바뀌었다"고 알려줌
-    alerts.value = [item, ...alerts.value];
+  static const _key = 'alerts';   // 저장할 때 붙이는 이름표
+
+  // 앱 시작할 때 한 번: 저장된 기록 불러오기
+  static Future<void> load() async {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getString(_key);
+
+    if (saved == null) {
+      // 처음 실행이라 저장된 게 없으면 예시 데이터로 시작
+      alerts.value = _samples();
+      await _save();
+      return;
+    }
+
+    final list = jsonDecode(saved) as List;   // 글자 → 목록
+    final loaded = list.map((e) => AlertItem.fromJson(e as Map<String, dynamic>)).toList();
+
+    // 30일 지난 기록은 버리기 (저장 공간이 계속 늘지 않게)
+    final limit = DateTime.now().subtract(const Duration(days: 30));
+    alerts.value = loaded.where((a) => a.time.isAfter(limit)).toList();
   }
 
-  // 예시 데이터: 오늘과 지난 며칠 동안의 경고
+  // 지금 목록을 폰에 저장
+  static Future<void> _save() async {
+    final prefs = await SharedPreferences.getInstance();
+    final text = jsonEncode(alerts.value.map((a) => a.toJson()).toList());   // 목록 → 글자
+    await prefs.setString(_key, text);
+  }
+
+  // 새 경고 추가 + 저장
+  static void add(AlertItem item) {
+    alerts.value = [item, ...alerts.value];
+    _save();
+  }
+
+  // 기록 전부 지우기 (시연 전에 초기화할 때)
+  static Future<void> clear() async {
+    alerts.value = [];
+    await _save();
+  }
+
   static List<AlertItem> _samples() {
     final now = DateTime.now();
 
-    // n일 전, h시 m분
     DateTime daysAgo(int n, int h, int m) {
       final d = now.subtract(Duration(days: n));
       return DateTime(d.year, d.month, d.day, h, m);
