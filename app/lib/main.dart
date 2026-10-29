@@ -1,9 +1,14 @@
 import 'package:flutter/material.dart';
+import 'models/alert_store.dart';
 import 'screens/home_screen.dart';
 import 'screens/report_screen.dart';
 import 'screens/device_screen.dart';
+import 'services/notification_service.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await NotificationService.init();
+  await AlertStore.load();   // ← 저장된 경고 기록 불러오기
   runApp(const HipperApp());
 }
 
@@ -21,7 +26,6 @@ class HipperApp extends StatelessWidget {
   }
 }
 
-// 아래 탭 + 지금 선택된 화면을 보여주는 틀
 class MainShell extends StatefulWidget {
   const MainShell({super.key});
 
@@ -30,7 +34,7 @@ class MainShell extends StatefulWidget {
 }
 
 class _MainShellState extends State<MainShell> {
-  int currentIndex = 0;   // 0 = 홈, 1 = 리포트, 2 = 기기
+  int currentIndex = 0;
 
   final List<Widget> pages = const [
     HomeScreen(),
@@ -41,8 +45,6 @@ class _MainShellState extends State<MainShell> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      // IndexedStack: 화면 3개를 겹쳐 두고 지금 번호만 보여줌
-      // → 탭을 옮겨 다녀도 홈의 경고 목록이 사라지지 않음
       body: IndexedStack(index: currentIndex, children: pages),
       bottomNavigationBar: NavigationBar(
         backgroundColor: Colors.white,

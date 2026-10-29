@@ -7,18 +7,36 @@ class AlertItem {
     required this.isDanger,
   });
 
-  final String title;     // 예: '정면에 사람'
-  final DateTime time;    // 경고가 온 날짜·시각
-  final double ttc;       // 충돌까지 남은 시간(초). 예: 1.2
-  final bool isDanger;    // true = 위험, false = 주의
+  final String title;
+  final DateTime time;
+  final double ttc;
+  final bool isDanger;
 
-  // 화면에 보여줄 '08:42' 형태
   String get clockText {
     final hh = time.hour.toString().padLeft(2, '0');
     final mm = time.minute.toString().padLeft(2, '0');
     return '$hh:$mm';
   }
 
-  // 화면에 보여줄 '08:42 · 충돌 1.2초 전' 형태
   String get timeText => '$clockText · 충돌 ${ttc.toStringAsFixed(1)}초 전';
+
+  // 저장할 때: 경고 → {이름: 값} 모양으로
+  Map<String, dynamic> toJson() {
+    return {
+      'title': title,
+      'time': time.toIso8601String(),   // 날짜를 '2026-10-29T19:40:00' 같은 글자로
+      'ttc': ttc,
+      'isDanger': isDanger,
+    };
+  }
+
+  // 불러올 때: {이름: 값} → 경고로
+  factory AlertItem.fromJson(Map<String, dynamic> json) {
+    return AlertItem(
+      title: json['title'] as String,
+      time: DateTime.parse(json['time'] as String),
+      ttc: (json['ttc'] as num).toDouble(),
+      isDanger: json['isDanger'] as bool,
+    );
+  }
 }
