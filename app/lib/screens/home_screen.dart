@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../models/alert_item.dart';
+import '../models/app_settings.dart';
 import '../services/notification_service.dart';
 import 'settings_screen.dart';
 
@@ -42,7 +43,17 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  // 감시가 꺼져 있으면 경고를 막고 안내만 띄움
+  bool checkOn() {
+    if (AppSettings.isOn.value) return true;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('감시가 꺼져 있어서 경고가 오지 않아요')),
+    );
+    return false;
+  }
+
   void sendAlert() {
+    if (!checkOn()) return;
     final item = makeAlert();
     setState(() {
       alerts.insert(0, item);
@@ -54,6 +65,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void sendAlertLater() {
+    if (!checkOn()) return;
     final item = makeAlert();
     setState(() {
       alerts.insert(0, item);
@@ -74,11 +86,11 @@ class _HomeScreenState extends State<HomeScreen> {
       backgroundColor: const Color(0xFFF4F4F2),
       appBar: AppBar(
         title: const Text('히퍼'),
-        actions: [                                 
+        actions: [
           IconButton(
             icon: const Icon(Icons.settings_outlined),
             onPressed: () {
-              Navigator.push(                        // 새 화면을 위에 띄우기
+              Navigator.push(
                 context,
                 MaterialPageRoute(builder: (_) => const SettingsScreen()),
               );
@@ -104,7 +116,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ],
           ),
           const SizedBox(height: 12),
-          const ModeCard(),
+          const MonitorSwitchCard(),   // ← 경고 모드 카드 대신 ON/OFF 스위치
           const SizedBox(height: 12),
           RecentAlertsCard(alerts: alerts),
           const SizedBox(height: 20),
@@ -144,23 +156,99 @@ class DeviceCard extends StatelessWidget {
               color: const Color(0xFFE3EAFB),
               borderRadius: BorderRadius.circular(16),
             ),
-            // 푸앙이 사진
             child: ClipRRect(
               borderRadius: BorderRadius.circular(16),
               child: Image.asset('assets/images/puang.png', fit: BoxFit.cover),
             ),
           ),
           const SizedBox(width: 14),
-          const Column(
+          Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Hipper-Puang-01', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-              SizedBox(height: 4),
-              Text('연결됨 · 배터리 82%', style: TextStyle(fontSize: 13, color: Color(0xFF5F5F5A))),
+              const Text('Hipper-Puang-01', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 4),
+              const Text('연결됨 · 배터리 82%', style: TextStyle(fontSize: 13, color: Color(0xFF5F5F5A))),
+              const SizedBox(height: 6),
+              // AppSettings.isOn 값이 바뀔 때마다 이 부분만 다시 그려짐
+              ValueListenableBuilder<bool>(
+                valueListenable: AppSettings.isOn,
+                builder: (context, isOn, _) {
+                  return StatusBadge(
+                    text: isOn ? '감시 중' : '꺼짐',
+                    bg: isOn ? const Color(0xFFE3EAFB) : const Color(0xFFECECEA),
+                    fg: isOn ? const Color(0xFF163A9E) : const Color(0xFF5F5F5A),
+                  );
+                },
+              ),
             ],
           ),
         ],
       ),
+    );
+  }
+}
+
+// 작은 둥근 상태 표시 (감시 중 / 꺼짐 / 나중에 대기·다시 연결 중도 여기에)
+class StatusBadge extends StatelessWidget {
+  const StatusBadge({super.key, required this.text, required this.bg, required this.fg});
+
+  final String text;
+  final Color bg;
+  final Color fg;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(text, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: fg)),
+    );
+  }
+}
+
+// 감시 ON/OFF 스위치 카드
+class MonitorSwitchCard extends StatelessWidget {
+  const MonitorSwitchCard({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: AppSettings.isOn,
+      builder: (context, isOn, _) {
+        return Container(
+          padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('히퍼 감시', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 2),
+                    Text(
+                      isOn ? '걸으면서 폰을 보면 앞을 지켜봐요' : '카메라가 꺼져 있어요 · 배터리 절약 중',
+                      style: const TextStyle(fontSize: 13, color: Color(0xFF5F5F5A)),
+                    ),
+                  ],
+                ),
+              ),
+              Switch.adaptive(   // adaptive = 아이폰에서는 아이폰 모양 스위치로
+                value: isOn,
+                onChanged: (value) {
+                  AppSettings.isOn.value = value;   // 값을 바꾸면 보고 있는 곳이 전부 자동 갱신
+                },
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
@@ -185,38 +273,6 @@ class SummaryCard extends StatelessWidget {
           Text(label, style: const TextStyle(fontSize: 13, color: Color(0xFF5F5F5A))),
           const SizedBox(height: 4),
           Text(value, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
-        ],
-      ),
-    );
-  }
-}
-
-class ModeCard extends StatelessWidget {
-  const ModeCard({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          const Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('경고 모드', style: TextStyle(fontSize: 13, color: Color(0xFF5F5F5A))),
-              SizedBox(height: 2),
-              Text('인도 · 민감도 보통', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
-            ],
-          ),
-          OutlinedButton(
-            onPressed: () {},
-            child: const Text('변경'),
-          ),
         ],
       ),
     );
