@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../models/alert_item.dart';
 import '../services/notification_service.dart';
+import 'settings_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -73,6 +74,17 @@ class _HomeScreenState extends State<HomeScreen> {
       backgroundColor: const Color(0xFFF4F4F2),
       appBar: AppBar(
         title: const Text('히퍼'),
+        actions: [                                 
+          IconButton(
+            icon: const Icon(Icons.settings_outlined),
+            onPressed: () {
+              Navigator.push(                        // 새 화면을 위에 띄우기
+                context,
+                MaterialPageRoute(builder: (_) => const SettingsScreen()),
+              );
+            },
+          ),
+        ],
         backgroundColor: const Color(0xFFF4F4F2),
       ),
       body: ListView(
