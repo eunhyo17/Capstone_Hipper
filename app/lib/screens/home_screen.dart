@@ -47,7 +47,7 @@ class _HomeScreenState extends State<HomeScreen> {
   bool checkOn() {
     if (AppSettings.isOn.value) return true;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('감시가 꺼져 있어서 경고가 오지 않아요')),
+      const SnackBar(content: Text('안전 지킴이가 꺼져 있어서 경고가 오지 않아요')),
     );
     return false;
   }
@@ -174,7 +174,7 @@ class DeviceCard extends StatelessWidget {
                 valueListenable: AppSettings.isOn,
                 builder: (context, isOn, _) {
                   return StatusBadge(
-                    text: isOn ? '감시 중' : '꺼짐',
+                    text: isOn ? '지키는 중' : '꺼짐',
                     bg: isOn ? const Color(0xFFE3EAFB) : const Color(0xFFECECEA),
                     fg: isOn ? const Color(0xFF163A9E) : const Color(0xFF5F5F5A),
                   );
@@ -230,7 +230,7 @@ class MonitorSwitchCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('히퍼 감시', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+                    const Text('안전 지킴이', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 2),
                     Text(
                       isOn ? '걸으면서 폰을 보면 앞을 지켜봐요' : '카메라가 꺼져 있어요 · 배터리 절약 중',
