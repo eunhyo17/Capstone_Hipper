@@ -4,6 +4,29 @@ import '../models/app_settings.dart';
 import '../services/notification_service.dart';
 import 'settings_screen.dart';
 
+// 상태 뱃지 모양 (글자 + 배경색 + 글자색)
+class StatusStyle {
+  const StatusStyle(this.label, this.bg, this.fg);
+
+  final String label;
+  final Color bg;
+  final Color fg;
+}
+
+// isOn + deviceState 조합으로 지금 상태를 정하는 함수
+StatusStyle statusOf(bool isOn, DeviceState state) {
+  if (state == DeviceState.reconnecting) {
+    return const StatusStyle('다시 연결 중', Color(0xFFFCE7DC), Color(0xFF9A3412));
+  }
+  if (!isOn) {
+    return const StatusStyle('꺼짐', Color(0xFFECECEA), Color(0xFF5F5F5A));
+  }
+  if (state == DeviceState.resting) {
+    return const StatusStyle('쉬는 중', Color(0xFFE6F4EA), Color(0xFF1E6B3A));
+  }
+  return const StatusStyle('지키는 중', Color(0xFFE3EAFB), Color(0xFF163A9E));
+}
+
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
@@ -43,17 +66,26 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // 감시가 꺼져 있으면 경고를 막고 안내만 띄움
-  bool checkOn() {
-    if (AppSettings.isOn.value) return true;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('안전 지킴이가 꺼져 있어서 경고가 오지 않아요')),
-    );
+  // 지금 경고가 올 수 있는 상태인지 확인 (아니면 이유를 안내)
+  bool canAlert() {
+    final state = AppSettings.deviceState.value;
+    String? reason;   // ? = 비어 있을 수도 있음
+
+    if (state == DeviceState.reconnecting) {
+      reason = '히퍼와 연결이 끊겨 있어요';
+    } else if (!AppSettings.isOn.value) {
+      reason = '안전 지킴이가 꺼져 있어서 경고가 오지 않아요';
+    } else if (state == DeviceState.resting) {
+      reason = '히퍼가 쉬는 중이라 경고가 오지 않아요';
+    }
+
+    if (reason == null) return true;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(reason)));
     return false;
   }
 
   void sendAlert() {
-    if (!checkOn()) return;
+    if (!canAlert()) return;
     final item = makeAlert();
     setState(() {
       alerts.insert(0, item);
@@ -65,7 +97,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void sendAlertLater() {
-    if (!checkOn()) return;
+    if (!canAlert()) return;
     final item = makeAlert();
     setState(() {
       alerts.insert(0, item);
@@ -116,7 +148,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ],
           ),
           const SizedBox(height: 12),
-          const MonitorSwitchCard(),   // ← 경고 모드 카드 대신 ON/OFF 스위치
+          const MonitorSwitchCard(),
           const SizedBox(height: 12),
           RecentAlertsCard(alerts: alerts),
           const SizedBox(height: 20),
@@ -130,6 +162,8 @@ class _HomeScreenState extends State<HomeScreen> {
             onPressed: sendAlert,
             child: const Text('지금 바로 경고 보내기'),
           ),
+          const SizedBox(height: 16),
+          const DemoStateCard(),   // ← 시연용 상태 바꾸기
         ],
       ),
     );
@@ -141,54 +175,58 @@ class DeviceCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 64,
-            height: 64,
-            decoration: BoxDecoration(
-              color: const Color(0xFFE3EAFB),
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(16),
-              child: Image.asset('assets/images/puang.png', fit: BoxFit.cover),
-            ),
+    // 값 두 개(isOn, deviceState) 중 하나라도 바뀌면 다시 그리기
+    return ListenableBuilder(
+      listenable: Listenable.merge([AppSettings.isOn, AppSettings.deviceState]),
+      builder: (context, _) {
+        final state = AppSettings.deviceState.value;
+        final status = statusOf(AppSettings.isOn.value, state);
+        final connText = state == DeviceState.reconnecting
+            ? '연결 끊김 · 다시 연결 중…'
+            : '연결됨 · 배터리 82%';
+
+        return Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
           ),
-          const SizedBox(width: 14),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: Row(
             children: [
-              const Text('Hipper-Puang-01', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 4),
-              const Text('연결됨 · 배터리 82%', style: TextStyle(fontSize: 13, color: Color(0xFF5F5F5A))),
-              const SizedBox(height: 6),
-              // AppSettings.isOn 값이 바뀔 때마다 이 부분만 다시 그려짐
-              ValueListenableBuilder<bool>(
-                valueListenable: AppSettings.isOn,
-                builder: (context, isOn, _) {
-                  return StatusBadge(
-                    text: isOn ? '지키는 중' : '꺼짐',
-                    bg: isOn ? const Color(0xFFE3EAFB) : const Color(0xFFECECEA),
-                    fg: isOn ? const Color(0xFF163A9E) : const Color(0xFF5F5F5A),
-                  );
-                },
+              Container(
+                width: 64,
+                height: 64,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE3EAFB),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(16),
+                  child: Opacity(   // 연결 끊기면 사진을 흐리게
+                    opacity: state == DeviceState.reconnecting ? 0.4 : 1.0,
+                    child: Image.asset('assets/images/puang.png', fit: BoxFit.cover),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Hipper-Puang-01', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 4),
+                  Text(connText, style: const TextStyle(fontSize: 13, color: Color(0xFF5F5F5A))),
+                  const SizedBox(height: 6),
+                  StatusBadge(text: status.label, bg: status.bg, fg: status.fg),
+                ],
               ),
             ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 }
 
-// 작은 둥근 상태 표시 (감시 중 / 꺼짐 / 나중에 대기·다시 연결 중도 여기에)
 class StatusBadge extends StatelessWidget {
   const StatusBadge({super.key, required this.text, required this.bg, required this.fg});
 
@@ -209,15 +247,29 @@ class StatusBadge extends StatelessWidget {
   }
 }
 
-// 감시 ON/OFF 스위치 카드
 class MonitorSwitchCard extends StatelessWidget {
   const MonitorSwitchCard({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<bool>(
-      valueListenable: AppSettings.isOn,
-      builder: (context, isOn, _) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([AppSettings.isOn, AppSettings.deviceState]),
+      builder: (context, _) {
+        final isOn = AppSettings.isOn.value;
+        final state = AppSettings.deviceState.value;
+
+        // 상태에 맞는 설명 문구
+        String subText;
+        if (state == DeviceState.reconnecting) {
+          subText = '연결되면 다시 앞을 지켜봐요';
+        } else if (!isOn) {
+          subText = '카메라가 꺼져 있어요 · 배터리 절약 중';
+        } else if (state == DeviceState.resting) {
+          subText = '걷지 않거나 주머니 속이라 잠시 쉬고 있어요';
+        } else {
+          subText = '걸으면서 폰을 보면 앞을 지켜봐요';
+        }
+
         return Container(
           padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
           decoration: BoxDecoration(
@@ -232,21 +284,50 @@ class MonitorSwitchCard extends StatelessWidget {
                   children: [
                     const Text('안전 지킴이', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 2),
-                    Text(
-                      isOn ? '걸으면서 폰을 보면 앞을 지켜봐요' : '카메라가 꺼져 있어요 · 배터리 절약 중',
-                      style: const TextStyle(fontSize: 13, color: Color(0xFF5F5F5A)),
-                    ),
+                    Text(subText, style: const TextStyle(fontSize: 13, color: Color(0xFF5F5F5A))),
                   ],
                 ),
               ),
-              Switch.adaptive(   // adaptive = 아이폰에서는 아이폰 모양 스위치로
+              Switch.adaptive(
                 value: isOn,
                 onChanged: (value) {
-                  AppSettings.isOn.value = value;   // 값을 바꾸면 보고 있는 곳이 전부 자동 갱신
+                  AppSettings.isOn.value = value;
                 },
               ),
             ],
           ),
+        );
+      },
+    );
+  }
+}
+
+// 시연용: 히퍼 상태를 직접 바꿔보는 버튼 (블루투스 연결 후에는 지워도 됨)
+class DemoStateCard extends StatelessWidget {
+  const DemoStateCard({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<DeviceState>(
+      valueListenable: AppSettings.deviceState,
+      builder: (context, state, _) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text('시연용 · 히퍼 상태 바꾸기', style: TextStyle(fontSize: 12, color: Color(0xFF5F5F5A))),
+            const SizedBox(height: 6),
+            SegmentedButton<DeviceState>(
+              segments: const [
+                ButtonSegment(value: DeviceState.connected, label: Text('정상')),
+                ButtonSegment(value: DeviceState.resting, label: Text('쉬는 중')),
+                ButtonSegment(value: DeviceState.reconnecting, label: Text('연결 끊김')),
+              ],
+              selected: {state},
+              onSelectionChanged: (selection) {
+                AppSettings.deviceState.value = selection.first;
+              },
+            ),
+          ],
         );
       },
     );
