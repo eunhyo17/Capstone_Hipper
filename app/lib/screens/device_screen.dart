@@ -24,6 +24,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
   List<FoundDevice> devices = [];
   String? connectingName;
   String? connectedName;
+  String? reconnectingName; // 연결이 끊겨 다시 연결 중인 기기 (지금은 비어 있는 자리)
 
   static const fakeDevices = [
     FoundDevice(name: 'Hipper-Puang-01', battery: 82, isStrong: true),
@@ -134,6 +135,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
                           device: device,
                           isConnecting: connectingName == device.name,
                           isConnected: connectedName == device.name,
+                          isReconnecting: reconnectingName == device.name,
                           onConnect: () => connect(device),
                           onDisconnect: disconnect,
                         ),
@@ -167,6 +169,7 @@ class DeviceTile extends StatelessWidget {
     required this.device,
     required this.isConnecting,
     required this.isConnected,
+    this.isReconnecting = false,
     required this.onConnect,
     required this.onDisconnect,
   });
@@ -174,6 +177,7 @@ class DeviceTile extends StatelessWidget {
   final FoundDevice device;
   final bool isConnecting;
   final bool isConnected;
+  final bool isReconnecting;
   final VoidCallback onConnect;
   final VoidCallback onDisconnect;
 
@@ -181,15 +185,28 @@ class DeviceTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final dim = !device.isStrong;
     final signal = device.isStrong ? '강함' : '약함';
-    final subText = isConnected
-        ? '연결됨 · 배터리 ${device.battery}%'
-        : '신호 $signal · 배터리 ${device.battery}%';
+    final subText = isReconnecting
+        ? '다시 연결 중…'
+        : isConnected
+            ? '연결됨 · 배터리 ${device.battery}%'
+            : '신호 $signal · 배터리 ${device.battery}%';
 
     Widget button;
-    if (isConnecting) {
+    if (isConnecting || isReconnecting) {
       button = const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2));
     } else if (isConnected) {
-      button = OutlinedButton(onPressed: onDisconnect, child: const Text('해제'));
+      // 연결 해제는 눈에 덜 띄게 작은 글자 버튼으로
+      button = TextButton(
+        onPressed: onDisconnect,
+        style: TextButton.styleFrom(
+          foregroundColor: const Color(0xFF8F8F8A),
+          minimumSize: Size.zero,
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          textStyle: const TextStyle(fontSize: 12),
+        ),
+        child: const Text('연결 해제'),
+      );
     } else if (device.isStrong) {
       button = FilledButton(onPressed: onConnect, child: const Text('연결'));
     } else {
