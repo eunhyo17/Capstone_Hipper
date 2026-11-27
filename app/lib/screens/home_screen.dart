@@ -105,7 +105,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF4F4F2),
+      backgroundColor: const Color(0xFFF2F2F7),
       appBar: AppBar(
         title: const Text('히퍼'),
         actions: [
@@ -119,7 +119,7 @@ class _HomeScreenState extends State<HomeScreen> {
             },
           ),
         ],
-        backgroundColor: const Color(0xFFF4F4F2),
+        backgroundColor: const Color(0xFFF2F2F7),
       ),
       // 경고 목록이 바뀔 때마다 다시 그리기
       body: ValueListenableBuilder<List<AlertItem>>(
@@ -129,7 +129,7 @@ class _HomeScreenState extends State<HomeScreen> {
           final todayCount = alerts.where((a) => isSameDay(a.time, now)).length;
 
           return ListView(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 120),
             children: [
               const DeviceCard(),
               const SizedBox(height: 12),

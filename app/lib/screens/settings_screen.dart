@@ -7,10 +7,10 @@ class SettingsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF4F4F2),
+      backgroundColor: const Color(0xFFF2F2F7),
       appBar: AppBar(
         title: const Text('설정'),
-        backgroundColor: const Color(0xFFF4F4F2),
+        backgroundColor: const Color(0xFFF2F2F7),
       ),
       body: ListView(
         padding: const EdgeInsets.all(20),
