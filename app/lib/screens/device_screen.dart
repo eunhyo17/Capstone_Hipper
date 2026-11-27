@@ -76,7 +76,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: const Color(0xFFF2F2F7),
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
@@ -95,7 +95,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
               Container(
                 height: MediaQuery.of(context).size.height * 0.4,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF4F4F2),
+                  color: const Color(0xFFF2F2F7),
                   borderRadius: BorderRadius.circular(16),
                 ),
                 child: ClipRRect(
@@ -233,7 +233,7 @@ class DeviceTile extends StatelessWidget {
             width: 44,
             height: 44,
             decoration: BoxDecoration(
-              color: const Color(0xFFF4F4F2),
+              color: const Color(0xFFF2F2F7),
               borderRadius: BorderRadius.circular(12),
             ),
             // ④ 기기 목록 사진 (신호 약하면 흐리게)

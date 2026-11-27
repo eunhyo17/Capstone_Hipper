@@ -17,10 +17,10 @@ class _ReportScreenState extends State<ReportScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF4F4F2),
+      backgroundColor: const Color(0xFFF2F2F7),
       appBar: AppBar(
         title: const Text('리포트'),
-        backgroundColor: const Color(0xFFF4F4F2),
+        backgroundColor: const Color(0xFFF2F2F7),
       ),
       body: ValueListenableBuilder<List<AlertItem>>(
         valueListenable: AlertStore.alerts,
@@ -62,7 +62,7 @@ class _ReportScreenState extends State<ReportScreen> {
           }
 
           return ListView(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 120),
             children: [
               SegmentedButton<bool>(
                 segments: const [
