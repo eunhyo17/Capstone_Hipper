@@ -15,4 +15,7 @@ class AppSettings {
 
   // 히퍼 상태 (지금은 시연용 버튼으로 바꾸고, 나중엔 블루투스 메시지로 바꿈)
   static final deviceState = ValueNotifier<DeviceState>(DeviceState.connected);
+
+  // 히퍼 배터리 % (아직 못 받았으면 null → 화면에 "--" 표시)
+  static final battery = ValueNotifier<int?>(null);
 }

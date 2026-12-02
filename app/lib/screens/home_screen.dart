@@ -3,6 +3,7 @@ import '../models/alert_item.dart';
 import '../models/alert_store.dart';
 import '../models/app_settings.dart';
 import '../services/notification_service.dart';
+import '../services/ble_service.dart';
 import 'settings_screen.dart';
 
 class StatusStyle {
@@ -47,6 +48,8 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       NotificationService.requestPermission();
+            BleService.init();
+            BleService.autoConnect();
     });
   }
 
@@ -59,6 +62,18 @@ class _HomeScreenState extends State<HomeScreen> {
       ttc: ttc,
       isDanger: ttc < 2.0,   // 2초보다 짧으면 위험
     );
+  }
+    // 가짜 바이트 시험용: 히퍼가 보낸 것처럼 해석 코드에 넣어 봄
+  static const fakeMessages = [
+    [1, 1, 25, 0], // 사람 주의, 2.5초
+    [1, 2, 10, 1], // 기둥 위험, 1.0초
+    [1, 3, 20, 0], // 장애물 주의, 2.0초
+  ];
+
+  void sendFakeBytes() {
+    if (!canAlert()) return;
+    final i = AlertStore.alerts.value.length % fakeMessages.length;
+    BleService.handleData(fakeMessages[i]);
   }
 
   bool canAlert() {
@@ -156,8 +171,8 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               const SizedBox(height: 8),
               OutlinedButton(
-                onPressed: sendAlert,
-                child: const Text('지금 바로 경고 보내기'),
+                onPressed: sendFakeBytes,
+                child: const Text('지금 바로 경고 보내기(가짜)'),
               ),
               const SizedBox(height: 16),
               const DemoStateCard(),
@@ -175,13 +190,14 @@ class DeviceCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([AppSettings.isOn, AppSettings.deviceState]),
+      listenable: Listenable.merge([AppSettings.isOn, AppSettings.deviceState, AppSettings.battery]),
       builder: (context, _) {
         final state = AppSettings.deviceState.value;
         final status = statusOf(AppSettings.isOn.value, state);
-        final connText = state == DeviceState.reconnecting
+        final battery = AppSettings.battery.value;
+            final connText = state == DeviceState.reconnecting
             ? '연결 끊김 · 다시 연결 중…'
-            : '연결됨 · 배터리 82%';
+            : '연결됨 · 배터리 ${battery == null ? '--' : '$battery%'}';
 
         return Container(
           padding: const EdgeInsets.all(18),
