@@ -36,6 +36,13 @@ class BleService {
   static bool _initialized = false;
   static Timer? _ledTimer;
 
+  // 연결을 "유지하고 싶은" 상태인지
+  // true  = 연결됐던 적이 있고, 사용자가 직접 끊지 않음 → 끊기면 자동으로 다시 연결
+  // false = 처음이거나, 사용자가 '연결 해제'를 누름 → 다시 연결하지 않음
+  static bool _wantConnected = false;
+  static BluetoothDevice? _lastDevice;   // 마지막으로 연결한 히퍼 (다시 연결할 때 씀)
+  static bool _reconnecting = false;     // 다시 연결 반복이 이미 돌고 있는지 (두 번 돌지 않게)
+
   // 앱이 시작될 때 한 번: 설정이 바뀌면 자동으로 히퍼에 보내도록 연결해 둠
   static void init() {
     if (_initialized) return;
@@ -47,16 +54,21 @@ class BleService {
       _ledTimer?.cancel();
       _ledTimer = Timer(const Duration(milliseconds: 300), sendLedColor);
     });
-        link.addListener(() {
+    // 블루투스 연결 상태 → 화면에 보일 히퍼 상태로 바꾸기
+    link.addListener(() {
       switch (link.value) {
         case BleLink.connected:
           AppSettings.deviceState.value = DeviceState.connected;
           break;
         case BleLink.connecting:
-          AppSettings.deviceState.value = DeviceState.reconnecting;
+          // 갑자기 끊겨서 다시 붙는 중일 때만 '다시 연결 중' (처음 연결할 땐 그대로 '연결 안 됨')
+          if (_wantConnected) {
+            AppSettings.deviceState.value = DeviceState.reconnecting;
+          }
           break;
         case BleLink.disconnected:
-          AppSettings.deviceState.value = DeviceState.reconnecting;
+          AppSettings.deviceState.value =
+              _wantConnected ? DeviceState.reconnecting : DeviceState.disconnected;
           AppSettings.battery.value = null;
           break;
       }
@@ -80,6 +92,7 @@ class BleService {
   // ── 연결 ──
   static Future<void> connect(BluetoothDevice device) async {
     if (link.value != BleLink.disconnected) return;
+    _lastDevice = device;
     link.value = BleLink.connecting;
 
     try {
@@ -94,6 +107,8 @@ class BleService {
       _stateSub = device.connectionState.listen((state) {
         if (state == BluetoothConnectionState.disconnected) {
           _cleanup();
+          // 사용자가 끊은 게 아니라 갑자기 끊겼으면 → 자동으로 다시 연결 시도
+          if (_wantConnected) _reconnectLoop();
         }
       });
 
@@ -115,14 +130,53 @@ class BleService {
       await notifyChar.setNotifyValue(true);
       _notifySub = notifyChar.onValueReceived.listen(handleData);
 
+      _wantConnected = true;   // 연결 성공 → 이제부터 끊기면 다시 연결
       link.value = BleLink.connected;
       await _saveLast(device);
 
       // 연결 직후: 지금 설정을 히퍼에 보내기 (히퍼는 껐다 켜면 설정이 초기화되므로)
       await sendAllSettings();
     } catch (e) {
-      await disconnect();
+      // 연결 실패: 정리만 하고, 사용자가 끊은 것으로 치지는 않음 (다시 연결 반복이 계속되도록)
+      try {
+        await device.disconnect();
+      } catch (_) {}
+      _cleanup();
       rethrow; // 화면이 오류를 알 수 있게 다시 던짐
+    }
+  }
+
+  // 갑자기 끊겼을 때: 3초마다 다시 연결을 시도 (연결되거나 사용자가 끊을 때까지)
+  static Future<void> _reconnectLoop() async {
+    if (_reconnecting) return; // 이미 돌고 있으면 하나 더 돌리지 않음
+    _reconnecting = true;
+    debugPrint('🔄 연결이 끊겨서 다시 연결을 시도해요');
+
+    while (_wantConnected && link.value != BleLink.connected) {
+      await Future.delayed(const Duration(seconds: 3));
+      final device = _lastDevice;
+      if (!_wantConnected || device == null) break;
+      if (link.value != BleLink.disconnected) continue; // 다른 곳에서 연결 중이면 기다리기
+      try {
+        await connect(device);
+        debugPrint('✅ 다시 연결됐어요');
+      } catch (_) {
+        // 아직 안 됨 → 3초 뒤 다시
+      }
+    }
+    _reconnecting = false;
+  }
+
+  // 폰 블루투스가 켜질 때까지 기다리기 (앱을 막 켰을 땐 잠깐 '모름' 상태라서)
+  static Future<bool> _waitForBluetooth() async {
+    try {
+      await FlutterBluePlus.adapterState
+          .where((s) => s == BluetoothAdapterState.on)
+          .first
+          .timeout(const Duration(seconds: 5));
+      return true;
+    } catch (_) {
+      return false; // 5초 안에 안 켜지면(꺼져 있거나 권한 거부) 포기
     }
   }
   // 마지막으로 연결한 히퍼 기억 (다음 실행 때 자동 연결용)
@@ -144,6 +198,7 @@ class BleService {
     final p = await SharedPreferences.getInstance();
     final id = p.getString(_lastKey);
     if (id == null) return;
+    if (!await _waitForBluetooth()) return; // 블루투스가 준비된 뒤에 검색
     try {
       await FlutterBluePlus.startScan(
         withServices: [serviceUuid],
@@ -158,7 +213,9 @@ class BleService {
       // 근처에 없으면 조용히 넘어감 (기기 탭에서 직접 연결 가능)
     }
   }
+  // 사용자가 '연결 해제'를 눌렀을 때: 다시 연결하지 않음
   static Future<void> disconnect() async {
+    _wantConnected = false;
     try {
       await _device?.disconnect();
     } catch (_) {}
