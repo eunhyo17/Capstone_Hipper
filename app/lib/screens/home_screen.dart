@@ -15,6 +15,9 @@ class StatusStyle {
 }
 
 StatusStyle statusOf(bool isOn, DeviceState state) {
+  if (state == DeviceState.disconnected) {
+    return const StatusStyle('연결 안 됨', Color(0xFFEFEFF4), Color(0xFF8E8E93));
+  }
   if (state == DeviceState.reconnecting) {
     return const StatusStyle('다시 연결 중', Color(0xFFFCE7DC), Color(0xFF9A3412));
   }
@@ -48,8 +51,8 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       NotificationService.requestPermission();
-            BleService.init();
-            BleService.autoConnect();
+      BleService.init();
+      BleService.autoConnect();
     });
   }
 
@@ -63,7 +66,8 @@ class _HomeScreenState extends State<HomeScreen> {
       isDanger: ttc < 2.0,   // 2초보다 짧으면 위험
     );
   }
-    // 가짜 바이트 시험용: 히퍼가 보낸 것처럼 해석 코드에 넣어 봄
+
+  // 가짜 바이트 시험용: 히퍼가 보낸 것처럼 해석 코드에 넣어 봄
   static const fakeMessages = [
     [1, 1, 25, 0], // 사람 주의, 2.5초
     [1, 2, 10, 1], // 기둥 위험, 1.0초
@@ -80,7 +84,9 @@ class _HomeScreenState extends State<HomeScreen> {
     final state = AppSettings.deviceState.value;
     String? reason;
 
-    if (state == DeviceState.reconnecting) {
+    if (state == DeviceState.disconnected) {
+      reason = '히퍼가 연결되어 있지 않아요. 시연하려면 아래에서 "정상"을 눌러 주세요';
+    } else if (state == DeviceState.reconnecting) {
       reason = '히퍼와 연결이 끊겨 있어요';
     } else if (!AppSettings.isOn.value) {
       reason = '안전 지킴이가 꺼져 있어서 경고가 오지 않아요';
@@ -195,9 +201,17 @@ class DeviceCard extends StatelessWidget {
         final state = AppSettings.deviceState.value;
         final status = statusOf(AppSettings.isOn.value, state);
         final battery = AppSettings.battery.value;
-            final connText = state == DeviceState.reconnecting
-            ? '연결 끊김 · 다시 연결 중…'
-            : '연결됨 · 배터리 ${battery == null ? '--' : '$battery%'}';
+        final notLinked = state == DeviceState.disconnected || state == DeviceState.reconnecting;
+
+        // 상태에 맞는 연결 문구
+        String connText;
+        if (state == DeviceState.disconnected) {
+          connText = '연결 안 됨 · 기기 탭에서 연결해 주세요';
+        } else if (state == DeviceState.reconnecting) {
+          connText = '연결 끊김 · 다시 연결 중…';
+        } else {
+          connText = '연결됨 · 배터리 ${battery == null ? '--' : '$battery%'}';
+        }
 
         return Container(
           padding: const EdgeInsets.all(18),
@@ -217,7 +231,7 @@ class DeviceCard extends StatelessWidget {
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(16),
                   child: Opacity(
-                    opacity: state == DeviceState.reconnecting ? 0.4 : 1.0,
+                    opacity: notLinked ? 0.4 : 1.0,   // 연결 안 되어 있으면 흐리게
                     child: Image.asset('assets/images/puang.png', fit: BoxFit.cover),
                   ),
                 ),
@@ -226,7 +240,7 @@ class DeviceCard extends StatelessWidget {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Hipper-Puang-01', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                  const Text('Hipper', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                   const SizedBox(height: 4),
                   Text(connText, style: const TextStyle(fontSize: 13, color: Color(0xFF5F5F5A))),
                   const SizedBox(height: 6),
@@ -273,7 +287,9 @@ class MonitorSwitchCard extends StatelessWidget {
         final state = AppSettings.deviceState.value;
 
         String subText;
-        if (state == DeviceState.reconnecting) {
+        if (state == DeviceState.disconnected) {
+          subText = '히퍼를 연결하면 앞을 지켜봐요';
+        } else if (state == DeviceState.reconnecting) {
           subText = '연결되면 다시 앞을 지켜봐요';
         } else if (!isOn) {
           subText = '카메라가 꺼져 있어요 · 배터리 절약 중';
@@ -330,9 +346,10 @@ class DemoStateCard extends StatelessWidget {
             const SizedBox(height: 6),
             SegmentedButton<DeviceState>(
               segments: const [
+                ButtonSegment(value: DeviceState.disconnected, label: Text('미연결')),
                 ButtonSegment(value: DeviceState.connected, label: Text('정상')),
                 ButtonSegment(value: DeviceState.resting, label: Text('쉬는 중')),
-                ButtonSegment(value: DeviceState.reconnecting, label: Text('연결 끊김')),
+                ButtonSegment(value: DeviceState.reconnecting, label: Text('끊김')),
               ],
               selected: {state},
               onSelectionChanged: (selection) {

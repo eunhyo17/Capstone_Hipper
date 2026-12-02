@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../models/app_settings.dart';
 import '../services/ble_service.dart';
 
@@ -55,6 +56,16 @@ class _DeviceScreenState extends State<DeviceScreen> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
+  // 아이폰 설정 앱의 'Hipper' 화면 열기 (블루투스 권한을 다시 켤 수 있는 곳)
+  Future<void> openSettings() async {
+    try {
+      final ok = await launchUrl(Uri.parse('app-settings:'));
+      if (!ok) snack('설정을 열지 못했어요. 아이폰 설정에서 Hipper를 찾아 주세요');
+    } catch (_) {
+      snack('설정을 열지 못했어요. 아이폰 설정에서 Hipper를 찾아 주세요');
+    }
+  }
+
   // 기기 이름 꺼내기 (없으면 'Hipper')
   String nameOf(ScanResult r) {
     if (r.device.platformName.isNotEmpty) return r.device.platformName;
@@ -63,6 +74,14 @@ class _DeviceScreenState extends State<DeviceScreen> {
   }
 
   Future<void> startSearch() async {
+    if (adapter == BluetoothAdapterState.unauthorized) {
+      // 안내 + 오른쪽에 '설정 열기' 버튼이 달린 알림
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: const Text('블루투스 권한이 꺼져 있어요'),
+        action: SnackBarAction(label: '설정 열기', onPressed: openSettings),
+      ));
+      return;
+    }
     if (adapter != BluetoothAdapterState.on) {
       snack('블루투스가 꺼져 있어요. 설정에서 켜 주세요');
       return;
@@ -147,7 +166,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
               // 연결 상태나 배터리가 바뀌면 목록 다시 그리기
               Expanded(
                 child: ListenableBuilder(
-                  listenable: Listenable.merge([BleService.link, AppSettings.battery]),
+                  listenable: Listenable.merge([BleService.link, AppSettings.battery, AppSettings.deviceState]),
                   builder: (context, _) => ListView(children: buildList()),
                 ),
               ),
@@ -173,12 +192,22 @@ class _DeviceScreenState extends State<DeviceScreen> {
   // 목록에 들어갈 줄들
   List<Widget> buildList() {
     final link = BleService.link.value;
+    final reconnecting = AppSettings.deviceState.value == DeviceState.reconnecting;
     final connectedId = BleService.connectedId;
     final battery = AppSettings.battery.value;
     final batteryText = battery == null ? '--' : '$battery%';
     final items = <Widget>[];
 
-    // 1) 블루투스가 꺼져 있을 때
+    // 1) 블루투스 권한이 없거나 꺼져 있을 때
+    if (adapter == BluetoothAdapterState.unauthorized) {
+      items.add(Column(
+        children: [
+          const InfoText('블루투스 권한이 꺼져 있어요.\n설정에서 Hipper의 블루투스를 켜 주세요.'),
+          FilledButton(onPressed: openSettings, child: const Text('설정 열기')),
+        ],
+      ));
+      return items;
+    }
     if (adapter == BluetoothAdapterState.off) {
       items.add(const InfoText('폰의 블루투스가 꺼져 있어요. 제어센터나 설정에서 켜 주세요.'));
       return items;
@@ -197,8 +226,19 @@ class _DeviceScreenState extends State<DeviceScreen> {
       ));
     }
 
-    // 3) 앱이 켜질 때 기억해 둔 히퍼에 자동 연결 중일 때
-    if (link == BleLink.connecting && connectingId == null) {
+    // 3) 갑자기 끊겨서 다시 연결하는 중일 때: 그만두고 싶으면 '연결 해제'
+    if (reconnecting) {
+      items.add(DeviceTile(
+        name: connectedName ?? 'Hipper',
+        subText: '연결 끊김 · 다시 연결하는 중…',
+        isStrong: true,
+        isConnecting: false,
+        isConnected: true,   // '연결 해제' 버튼을 보여주려고
+        onConnect: () {},
+        onDisconnect: disconnect,   // 누르면 다시 연결 시도를 멈춤
+      ));
+    } else if (link == BleLink.connecting && connectingId == null) {
+      // 앱이 켜질 때 기억해 둔 히퍼에 자동 연결 중
       items.add(const InfoText('기억해 둔 히퍼에 연결하는 중…'));
     }
 
@@ -215,7 +255,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
         isConnecting: connectingId == id,
         isConnected: false,
         // 이미 다른 히퍼와 연결 중이면 연결 버튼 막기
-        onConnect: link == BleLink.disconnected ? () => connect(r) : null,
+        onConnect: link == BleLink.disconnected && !reconnecting ? () => connect(r) : null,
         onDisconnect: () {},
       ));
     }
