@@ -1,17 +1,10 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter_blue_plus/flutter_blue_plus.dart';
+import '../models/app_settings.dart';
+import '../services/ble_service.dart';
 
-class FoundDevice {
-  const FoundDevice({
-    required this.name,
-    required this.battery,
-    required this.isStrong,
-  });
-
-  final String name;
-  final int battery;
-  final bool isStrong;
-}
-
+// 히퍼 연결하기 (기기 탭) — 진짜 블루투스 검색·연결
 class DeviceScreen extends StatefulWidget {
   const DeviceScreen({super.key});
 
@@ -20,57 +13,87 @@ class DeviceScreen extends StatefulWidget {
 }
 
 class _DeviceScreenState extends State<DeviceScreen> {
-  bool isSearching = true;
-  List<FoundDevice> devices = [];
-  String? connectingName;
-  String? connectedName;
-  String? reconnectingName; // 연결이 끊겨 다시 연결 중인 기기 (지금은 비어 있는 자리)
+  List<ScanResult> results = [];   // 검색으로 찾은 히퍼들
+  bool isSearching = false;
+  BluetoothAdapterState adapter = BluetoothAdapterState.unknown;   // 폰 블루투스 켜짐/꺼짐
+  String? connectingId;            // 지금 연결을 시도 중인 기기 ID
+  String? connectedName;           // 연결된 기기 이름 (자동 연결이면 모름 → 'Hipper')
 
-  static const fakeDevices = [
-    FoundDevice(name: 'Hipper-Puang-01', battery: 82, isStrong: true),
-    FoundDevice(name: 'Hipper-Puang-02', battery: 40, isStrong: false),
-  ];
+  StreamSubscription? _scanSub;
+  StreamSubscription? _scanningSub;
+  StreamSubscription? _adapterSub;
 
   @override
   void initState() {
     super.initState();
-    startSearch();
+    // 검색 결과가 올 때마다 목록 갱신
+    _scanSub = BleService.scanResults.listen((r) {
+      if (mounted) setState(() => results = r);
+    });
+    // 검색 중인지 지켜보기
+    _scanningSub = BleService.isScanning.listen((s) {
+      if (mounted) setState(() => isSearching = s);
+    });
+    // 폰 블루투스 켜짐/꺼짐 지켜보기
+    _adapterSub = FlutterBluePlus.adapterState.listen((s) {
+      if (mounted) setState(() => adapter = s);
+    });
+    // 앱이 켜질 때 자동 연결(autoConnect)도 검색을 쓰므로, 여기서는 자동으로 검색하지 않고
+    // 사용자가 '히퍼 찾기'를 누를 때만 검색해요.
   }
 
-  void startSearch() {
-    setState(() {
-      isSearching = true;
-      devices = [];
-    });
-    Future.delayed(const Duration(seconds: 2), () {
-      if (!mounted) return;
-      setState(() {
-        isSearching = false;
-        devices = fakeDevices;
-      });
-    });
+  @override
+  void dispose() {
+    _scanSub?.cancel();
+    _scanningSub?.cancel();
+    _adapterSub?.cancel();
+    super.dispose();
   }
 
-  void connect(FoundDevice device) {
-    setState(() {
-      connectingName = device.name;
-    });
-    Future.delayed(const Duration(milliseconds: 1500), () {
-      if (!mounted) return;
-      setState(() {
-        connectingName = null;
-        connectedName = device.name;
-      });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('${device.name}에 연결됐어요')),
-      );
-    });
+  void snack(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
-  void disconnect() {
-    setState(() {
-      connectedName = null;
-    });
+  // 기기 이름 꺼내기 (없으면 'Hipper')
+  String nameOf(ScanResult r) {
+    if (r.device.platformName.isNotEmpty) return r.device.platformName;
+    if (r.advertisementData.advName.isNotEmpty) return r.advertisementData.advName;
+    return 'Hipper';
+  }
+
+  Future<void> startSearch() async {
+    if (adapter != BluetoothAdapterState.on) {
+      snack('블루투스가 꺼져 있어요. 설정에서 켜 주세요');
+      return;
+    }
+    setState(() => results = []);
+    try {
+      await BleService.startScan();   // 서비스 UUID로 걸러서 히퍼만 찾음
+    } catch (e) {
+      snack('검색을 시작하지 못했어요');
+      debugPrint('검색 실패: $e');
+    }
+  }
+
+  Future<void> connect(ScanResult r) async {
+    setState(() => connectingId = r.device.remoteId.str);
+    try {
+      await BleService.connect(r.device);
+      connectedName = nameOf(r);
+      snack('${nameOf(r)}에 연결됐어요');
+    } catch (e) {
+      snack('연결하지 못했어요. 히퍼가 켜져 있고 가까이 있는지 확인해 주세요');
+      debugPrint('연결 실패: $e');
+    } finally {
+      if (mounted) setState(() => connectingId = null);
+    }
+  }
+
+  Future<void> disconnect() async {
+    await BleService.forgetLast();   // 직접 끊으면 다음에 앱을 켤 때 자동 연결하지 않음
+    await BleService.disconnect();
+    connectedName = null;
   }
 
   @override
@@ -91,7 +114,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
               ),
               const SizedBox(height: 20),
 
-              // ③ 안내 그림 (사진)
+              // 안내 그림
               Container(
                 height: MediaQuery.of(context).size.height * 0.4,
                 decoration: BoxDecoration(
@@ -112,11 +135,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
                   if (isSearching)
                     const Row(
                       children: [
-                        SizedBox(
-                          width: 14,
-                          height: 14,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        ),
+                        SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
                         SizedBox(width: 6),
                         Text('검색 중…', style: TextStyle(fontSize: 13, color: Color(0xFF5F5F5A))),
                       ],
@@ -125,29 +144,18 @@ class _DeviceScreenState extends State<DeviceScreen> {
               ),
               const SizedBox(height: 12),
 
+              // 연결 상태나 배터리가 바뀌면 목록 다시 그리기
               Expanded(
-                child: ListView(
-                  children: [
-                    for (final device in devices)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: DeviceTile(
-                          device: device,
-                          isConnecting: connectingName == device.name,
-                          isConnected: connectedName == device.name,
-                          isReconnecting: reconnectingName == device.name,
-                          onConnect: () => connect(device),
-                          onDisconnect: disconnect,
-                        ),
-                      ),
-                  ],
+                child: ListenableBuilder(
+                  listenable: Listenable.merge([BleService.link, AppSettings.battery]),
+                  builder: (context, _) => ListView(children: buildList()),
                 ),
               ),
 
               OutlinedButton(
                 onPressed: isSearching ? null : startSearch,
                 style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-                child: const Text('다시 찾기'),
+                child: Text(results.isEmpty ? '히퍼 찾기' : '다시 찾기'),
               ),
               const SizedBox(height: 8),
               const Text(
@@ -161,38 +169,114 @@ class _DeviceScreenState extends State<DeviceScreen> {
       ),
     );
   }
+
+  // 목록에 들어갈 줄들
+  List<Widget> buildList() {
+    final link = BleService.link.value;
+    final connectedId = BleService.connectedId;
+    final battery = AppSettings.battery.value;
+    final batteryText = battery == null ? '--' : '$battery%';
+    final items = <Widget>[];
+
+    // 1) 블루투스가 꺼져 있을 때
+    if (adapter == BluetoothAdapterState.off) {
+      items.add(const InfoText('폰의 블루투스가 꺼져 있어요. 제어센터나 설정에서 켜 주세요.'));
+      return items;
+    }
+
+    // 2) 연결된 히퍼 (연결되면 광고를 멈춰서 검색 결과에 안 나오므로 따로 보여줌)
+    if (link == BleLink.connected && connectedId != null) {
+      items.add(DeviceTile(
+        name: connectedName ?? 'Hipper',
+        subText: '연결됨 · 배터리 $batteryText',
+        isStrong: true,
+        isConnecting: false,
+        isConnected: true,
+        onConnect: () {},
+        onDisconnect: disconnect,
+      ));
+    }
+
+    // 3) 앱이 켜질 때 기억해 둔 히퍼에 자동 연결 중일 때
+    if (link == BleLink.connecting && connectingId == null) {
+      items.add(const InfoText('기억해 둔 히퍼에 연결하는 중…'));
+    }
+
+    // 4) 검색 결과 (신호 센 순서, 연결된 기기는 빼고)
+    final sorted = [...results]..sort((a, b) => b.rssi.compareTo(a.rssi));
+    for (final r in sorted) {
+      final id = r.device.remoteId.str;
+      if (id == connectedId) continue;
+      final strong = r.rssi >= -70;   // -70dBm보다 크면(0에 가까우면) 가까이 있음
+      items.add(DeviceTile(
+        name: nameOf(r),
+        subText: '신호 ${strong ? '강함' : '약함'} (${r.rssi} dBm)',
+        isStrong: strong,
+        isConnecting: connectingId == id,
+        isConnected: false,
+        // 이미 다른 히퍼와 연결 중이면 연결 버튼 막기
+        onConnect: link == BleLink.disconnected ? () => connect(r) : null,
+        onDisconnect: () {},
+      ));
+    }
+
+    // 5) 아무것도 없을 때 안내
+    if (items.isEmpty && !isSearching) {
+      items.add(const InfoText('아래 "히퍼 찾기"를 눌러 근처의 히퍼를 찾아 주세요.\n못 찾으면 히퍼가 켜져 있는지 확인해 주세요.'));
+    }
+
+    return [
+      for (final w in items) Padding(padding: const EdgeInsets.only(bottom: 10), child: w),
+    ];
+  }
 }
 
+// 안내 문구
+class InfoText extends StatelessWidget {
+  const InfoText(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Text(
+        text,
+        textAlign: TextAlign.center,
+        style: const TextStyle(fontSize: 13, color: Color(0xFF5F5F5A), height: 1.5),
+      ),
+    );
+  }
+}
+
+// 기기 한 줄
 class DeviceTile extends StatelessWidget {
   const DeviceTile({
     super.key,
-    required this.device,
+    required this.name,
+    required this.subText,
+    required this.isStrong,
     required this.isConnecting,
     required this.isConnected,
-    this.isReconnecting = false,
     required this.onConnect,
     required this.onDisconnect,
   });
 
-  final FoundDevice device;
+  final String name;
+  final String subText;
+  final bool isStrong;
   final bool isConnecting;
   final bool isConnected;
-  final bool isReconnecting;
-  final VoidCallback onConnect;
+  final VoidCallback? onConnect;   // null이면 버튼이 비활성(회색)
   final VoidCallback onDisconnect;
 
   @override
   Widget build(BuildContext context) {
-    final dim = !device.isStrong;
-    final signal = device.isStrong ? '강함' : '약함';
-    final subText = isReconnecting
-        ? '다시 연결 중…'
-        : isConnected
-            ? '연결됨 · 배터리 ${device.battery}%'
-            : '신호 $signal · 배터리 ${device.battery}%';
+    final dim = !isStrong && !isConnected;
 
     Widget button;
-    if (isConnecting || isReconnecting) {
+    if (isConnecting) {
       button = const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2));
     } else if (isConnected) {
       // 연결 해제는 눈에 덜 띄게 작은 글자 버튼으로
@@ -207,7 +291,7 @@ class DeviceTile extends StatelessWidget {
         ),
         child: const Text('연결 해제'),
       );
-    } else if (device.isStrong) {
+    } else if (isStrong) {
       button = FilledButton(onPressed: onConnect, child: const Text('연결'));
     } else {
       button = OutlinedButton(onPressed: onConnect, child: const Text('연결'));
@@ -236,7 +320,6 @@ class DeviceTile extends StatelessWidget {
               color: const Color(0xFFF2F2F7),
               borderRadius: BorderRadius.circular(12),
             ),
-            // ④ 기기 목록 사진 (신호 약하면 흐리게)
             child: ClipRRect(
               borderRadius: BorderRadius.circular(12),
               child: Opacity(
@@ -251,7 +334,7 @@ class DeviceTile extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  device.name,
+                  name,
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.bold,
