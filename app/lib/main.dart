@@ -1,6 +1,7 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'models/alert_store.dart';
+import 'models/app_settings.dart';
 import 'screens/home_screen.dart';
 import 'screens/report_screen.dart';
 import 'screens/device_screen.dart';
@@ -9,7 +10,8 @@ import 'services/notification_service.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await NotificationService.init();
-  await AlertStore.load();   // ← 저장된 경고 기록 불러오기
+  await AlertStore.load();   // 저장된 경고 기록 불러오기
+  await AppSettings.load();  // 저장된 설정(안전 지킴이·경고 방식·표시등 색) 불러오기
   runApp(const HipperApp());
 }
 

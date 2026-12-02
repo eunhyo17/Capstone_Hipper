@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 // 히퍼 상태
 enum DeviceState {
@@ -19,4 +20,26 @@ class AppSettings {
 
   // 히퍼 배터리 % (아직 못 받았으면 null → 화면에 "--" 표시)
   static final battery = ValueNotifier<int?>(null);
+
+  // ── 설정값 저장 ──
+  // 사용자가 고르는 3가지(isOn, phoneAlert, ledHue)만 저장해요.
+  // deviceState, battery는 히퍼가 그때그때 알려주는 값이라 저장하지 않아요.
+  static const _isOnKey = 'setting_is_on';
+  static const _phoneAlertKey = 'setting_phone_alert';
+  static const _ledHueKey = 'setting_led_hue';
+
+  // 앱 시작할 때 한 번: 저장된 값 불러오고, 앞으로 바뀌면 자동 저장하도록 연결
+  static Future<void> load() async {
+    final p = await SharedPreferences.getInstance();
+
+    // 저장된 값이 없으면(처음 실행) ?? 뒤의 기본값 사용
+    isOn.value = p.getBool(_isOnKey) ?? true;
+    phoneAlert.value = p.getBool(_phoneAlertKey) ?? true;
+    ledHue.value = p.getDouble(_ledHueKey) ?? 200;
+
+    // 값이 바뀔 때마다 바로 저장
+    isOn.addListener(() => p.setBool(_isOnKey, isOn.value));
+    phoneAlert.addListener(() => p.setBool(_phoneAlertKey, phoneAlert.value));
+    ledHue.addListener(() => p.setDouble(_ledHueKey, ledHue.value));
+  }
 }
