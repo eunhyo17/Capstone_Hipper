@@ -47,6 +47,30 @@ class NotificationService {
     await _plugin.show(_nextId++, title, body, _details());
   }
 
+  // ── 앱 꺼짐 감시용 예약 알림 (번호를 하나로 고정 → 다시 예약하면 이전 것을 덮어씀) ──
+  static const _watchId = 900000001;
+
+  static Future<void> scheduleWatch(Duration delay) async {
+    try {
+      await _plugin.zonedSchedule(
+        _watchId,
+        '📵 히퍼가 지금 경고를 보낼 수 없어요',
+        '히퍼 앱이 꺼져 있어요. 앱을 열면 다시 연결해서 지켜 드려요',
+        tz.TZDateTime.now(tz.UTC).add(delay),
+        _details(),
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      );
+    } catch (e) {
+      print('예약 알림 실패: $e');
+    }
+  }
+
+  static Future<void> cancelWatch() async {
+    try {
+      await _plugin.cancel(_watchId);
+    } catch (_) {}
+  }
+
   // iOS에 예약: delay 뒤에 배너
   static Future<void> scheduleAlert({
     required String title,
