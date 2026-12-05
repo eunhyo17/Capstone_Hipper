@@ -7,6 +7,7 @@ import '../models/alert_item.dart';
 import '../models/alert_store.dart';
 import '../models/app_settings.dart';
 import 'notification_service.dart';
+import 'location_service.dart';
 
 // 히퍼와의 블루투스 연결 담당
 // 메시지 약속표: claude/hipper_BLE_약속표_보드구현.md
@@ -47,6 +48,7 @@ class BleService {
   static void init() {
     if (_initialized) return;
     _initialized = true;
+    NotificationService.cancelWatch(); // 앱을 다시 열었으니 '앱이 꺼졌어요' 예약 알림은 필요 없음
     AppSettings.isOn.addListener(sendPower);
     AppSettings.phoneAlert.addListener(sendAlertMode);
     AppSettings.ledHue.addListener(() {
@@ -107,8 +109,15 @@ class BleService {
       _stateSub = device.connectionState.listen((state) {
         if (state == BluetoothConnectionState.disconnected) {
           _cleanup();
-          // 사용자가 끊은 게 아니라 갑자기 끊겼으면 → 자동으로 다시 연결 시도
-          if (_wantConnected) _reconnectLoop();
+          NotificationService.cancelWatch(); // 앱은 살아 있으니 '앱이 꺼졌어요' 예약 알림은 취소
+          // 사용자가 끊은 게 아니라 갑자기 끊겼으면 → 알림 + 자동으로 다시 연결 시도
+          if (_wantConnected) {
+            NotificationService.showAlert(
+              title: '📵 히퍼와 연결이 끊겼어요',
+              body: '히퍼를 가까이 두면 자동으로 다시 연결돼요',
+            );
+            _reconnectLoop();
+          }
         }
       });
 
@@ -136,6 +145,7 @@ class BleService {
 
       // 연결 직후: 지금 설정을 히퍼에 보내기 (히퍼는 껐다 켜면 설정이 초기화되므로)
       await sendAllSettings();
+      _armWatch(force: true); // 앱 꺼짐 감시 시작
     } catch (e) {
       // 연결 실패: 정리만 하고, 사용자가 끊은 것으로 치지는 않음 (다시 연결 반복이 계속되도록)
       try {
@@ -193,29 +203,56 @@ class BleService {
   }
 
   // 앱 시작 시: 기억해 둔 히퍼가 근처에 있으면 자동으로 연결
+  // (찾을 때까지 최대 10번, 약 1분 반 동안 다시 찾음 → 보드를 나중에 켜도 붙음)
   static Future<void> autoConnect() async {
     if (link.value != BleLink.disconnected) return;
     final p = await SharedPreferences.getInstance();
     final id = p.getString(_lastKey);
-    if (id == null) return;
-    if (!await _waitForBluetooth()) return; // 블루투스가 준비된 뒤에 검색
-    try {
-      await FlutterBluePlus.startScan(
-        withServices: [serviceUuid],
-        timeout: const Duration(seconds: 6),
-      );
-      final results = await FlutterBluePlus.onScanResults
+    if (id == null) {
+      debugPrint('🔎 기억해 둔 히퍼가 없어서 자동 연결 안 함 (기기 탭에서 연결해 주세요)');
+      return;
+    }
+    if (!await _waitForBluetooth()) {
+      debugPrint('🔎 블루투스가 꺼져 있어서 자동 연결 안 함');
+      return;
+    }
+
+    for (var attempt = 1; attempt <= 10; attempt++) {
+      if (link.value != BleLink.disconnected) return; // 그사이 연결됐으면 끝
+      debugPrint('🔎 기억해 둔 히퍼 찾는 중… ($attempt/10)');
+
+      // 먼저 '듣기'를 시작한 다음 검색을 켬
+      // (검색을 먼저 켜면, 그 사이에 찾은 히퍼를 놓칠 수 있음)
+      final found = FlutterBluePlus.onScanResults
           .map((l) => l.where((r) => r.device.remoteId.str == id).toList())
           .firstWhere((l) => l.isNotEmpty)
           .timeout(const Duration(seconds: 6));
-      await connect(results.first.device);
-    } catch (_) {
-      // 근처에 없으면 조용히 넘어감 (기기 탭에서 직접 연결 가능)
+      found.ignore(); // 못 찾았을 때의 오류를 '처리 안 된 오류'로 띄우지 않게
+
+      try {
+        await FlutterBluePlus.startScan(
+          withServices: [serviceUuid],
+          timeout: const Duration(seconds: 6),
+        );
+        final results = await found;
+        await FlutterBluePlus.stopScan();
+        debugPrint('🔎 찾았어요! 연결합니다');
+        await connect(results.first.device);
+        return;
+      } catch (_) {
+        // 이번엔 못 찾음 → 3초 쉬고 다시
+        try {
+          await FlutterBluePlus.stopScan();
+        } catch (_) {}
+        await Future.delayed(const Duration(seconds: 3));
+      }
     }
+    debugPrint('🔎 근처에서 히퍼를 못 찾았어요 (기기 탭에서 직접 연결 가능)');
   }
   // 사용자가 '연결 해제'를 눌렀을 때: 다시 연결하지 않음
   static Future<void> disconnect() async {
     _wantConnected = false;
+    NotificationService.cancelWatch(); // 직접 끊었으니 '앱이 꺼졌어요' 알림 필요 없음
     try {
       await _device?.disconnect();
     } catch (_) {}
@@ -257,6 +294,11 @@ class BleService {
     return _sendLogged([12, to255(color.r), to255(color.g), to255(color.b)]);
   }
 
+  // 위험 장소 선경고 진동 [13] — 보드가 처리를 추가하면 히퍼가 진동함
+  static Future<void> sendPreWarn() {
+    return _sendLogged([13]);
+  }
+
   // 설정 3개를 순서대로 전부
   static Future<void> sendAllSettings() async {
     await sendPower();
@@ -278,11 +320,30 @@ class BleService {
     }
   }
 
+  // ── 앱 꺼짐 감시 ──
+  // 연결돼 있는 동안, 히퍼 신호가 올 때마다 "45초 뒤 '앱이 꺼졌어요' 알림" 예약을 계속 뒤로 미룸.
+  // 앱이 강제 종료되면 더 이상 못 미루니까 → 45초 뒤 iOS가 대신 알림을 띄움.
+  // (히퍼가 생존 신호 [4]를 10초마다 보내 줘야 앱이 살아 있을 때 잘못 울리지 않음)
+  static const _watchDelay = Duration(seconds: 45);
+  static DateTime? _lastArm;
+
+  static void _armWatch({bool force = false}) {
+    if (link.value != BleLink.connected) return; // 시연용 가짜 바이트일 땐 안 함
+    final now = DateTime.now();
+    // 신호가 1초에 여러 번 와도 10초에 한 번만 다시 예약 (폰에 부담 안 가게)
+    if (!force && _lastArm != null && now.difference(_lastArm!) < const Duration(seconds: 10)) {
+      return;
+    }
+    _lastArm = now;
+    NotificationService.scheduleWatch(_watchDelay);
+  }
+
   // ── 받기: 히퍼 → 앱 ──
   // 진짜 블루투스뿐 아니라 시연용 버튼도 가짜 바이트를 여기로 넣음
   static void handleData(List<int> data) {
     debugPrint('📥 히퍼 → 앱: ${_hex(data)}');
     if (data.isEmpty) return;
+    _armWatch(); // 히퍼 신호가 올 때마다 '앱 꺼짐' 예약 알림을 뒤로 미룸
 
     // 첫 바이트가 메시지 종류
     switch (data[0]) {
@@ -326,6 +387,8 @@ class BleService {
       time: DateTime.now(), // 히퍼는 시간을 안 보내서 폰 시계로 기록
       ttc: ttc,
       isDanger: isDanger,
+      lat: LocationService.lat, // 경고가 난 위치 (권한 없으면 null)
+      lng: LocationService.lng,
     );
 
     AlertStore.add(item); // 홈, 리포트에 자동 반영 (진동만 모드여도 기록은 항상 함)

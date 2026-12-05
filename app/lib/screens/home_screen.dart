@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../models/alert_item.dart';
 import '../models/alert_store.dart';
 import '../models/app_settings.dart';
 import '../services/notification_service.dart';
 import '../services/ble_service.dart';
+import '../services/location_service.dart';
 import 'settings_screen.dart';
 
 class StatusStyle {
@@ -49,10 +51,11 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      NotificationService.requestPermission();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await NotificationService.requestPermission(); // 알림 허용 팝업이 끝난 뒤에
       BleService.init();
       BleService.autoConnect();
+      LocationService.init(); // 위치 허용 팝업 + 위험 장소 지켜보기
     });
   }
 
@@ -64,6 +67,8 @@ class _HomeScreenState extends State<HomeScreen> {
       time: DateTime.now(),
       ttc: ttc,
       isDanger: ttc < 2.0,   // 2초보다 짧으면 위험
+      lat: LocationService.lat,   // 시연 경고도 위치를 같이 기록
+      lng: LocationService.lng,
     );
   }
 
@@ -182,6 +187,8 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               const SizedBox(height: 16),
               const DemoStateCard(),
+              const SizedBox(height: 16),
+              const LocationDemoCard(),
             ],
           );
         },
@@ -355,6 +362,149 @@ class DemoStateCard extends StatelessWidget {
               onSelectionChanged: (selection) {
                 AppSettings.deviceState.value = selection.first;
               },
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+// 시연용 · 위험 장소(위치) 카드
+class LocationDemoCard extends StatefulWidget {
+  const LocationDemoCard({super.key});
+
+  @override
+  State<LocationDemoCard> createState() => _LocationDemoCardState();
+}
+
+class _LocationDemoCardState extends State<LocationDemoCard> {
+  bool busy = false; // 위치 받는 중이면 true → 버튼 잠금 (두 번 눌림 방지)
+
+  Future<void> register() async {
+    if (busy) return;
+    setState(() => busy = true);
+    final messenger = ScaffoldMessenger.of(context);
+    final ok = await LocationService.addDemoSpotHere();
+    if (!mounted) return;
+    setState(() => busy = false);
+    messenger.showSnackBar(SnackBar(
+      content: Text(ok
+          ? '지금 위치를 위험 장소로 등록했어요. 50m 넘게 멀어졌다가 다시 오면 선경고가 와요'
+          : '위치를 아직 못 받았어요. 잠시 뒤 다시 눌러 주세요'),
+    ));
+  }
+
+  // 시연 전에 깨끗하게: 경고 기록 + 위험 장소 전부 지우기
+  Future<void> resetAll() async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('전부 지울까요?'),
+        content: const Text('경고 기록과 위험 장소가 모두 지워져요. 리포트도 비워져요.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('취소')),
+          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('지우기')),
+        ],
+      ),
+    );
+    if (yes != true) return;
+    await LocationService.resetAll();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('경고 기록과 위험 장소를 모두 지웠어요')),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        LocationService.status,
+        LocationService.hotspots,
+        LocationService.nearest,
+      ]),
+      builder: (context, _) {
+        final status = LocationService.status.value;
+        final spots = LocationService.hotspots.value;
+        final dist = LocationService.nearest.value;
+        final demoCount = spots.where((h) => h.isDemo).length;
+        final alertCount = spots.length - demoCount;
+
+        String info;
+        switch (status) {
+          case LocStatus.unknown:
+            info = '위치 확인 중…';
+            break;
+          case LocStatus.off:
+            info = '폰의 위치 서비스가 꺼져 있어요 (설정 → 개인정보 보호 → 위치 서비스)';
+            break;
+          case LocStatus.denied:
+            info = '위치 권한이 없어요. 설정에서 위치를 "앱을 사용하는 동안"으로 바꿔 주세요';
+            break;
+          case LocStatus.ok:
+            if (spots.isEmpty) {
+              info = '아직 위험 장소가 없어요 (같은 곳에서 경고 3번 → 위험 장소)';
+            } else {
+              final d = dist == null ? '--' : '${dist.round()}m';
+              info = '위험 장소 ${spots.length}곳 (경고 기록 $alertCount · 직접 등록 $demoCount)\n'
+                  '가장 가까운 곳까지 $d';
+            }
+            break;
+        }
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text('시연용 · 위험 장소 (위치)', style: TextStyle(fontSize: 12, color: Color(0xFF5F5F5A))),
+            const SizedBox(height: 6),
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(info, style: const TextStyle(fontSize: 13)),
+                  const SizedBox(height: 10),
+                  if (status == LocStatus.denied || status == LocStatus.off)
+                    FilledButton(
+                      onPressed: () => launchUrl(Uri.parse('app-settings:')),
+                      child: const Text('설정 열기'),
+                    )
+                  else ...[
+                    FilledButton.tonal(
+                      onPressed: status == LocStatus.ok && !busy ? register : null,
+                      child: Text(busy ? '위치 확인 중…' : '지금 위치를 위험 장소로 등록'),
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: LocationService.testPreWarn,
+                            child: const Text('선경고 미리보기'),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: TextButton(
+                            onPressed: LocationService.clearDemoSpots,
+                            child: const Text('등록한 곳 지우기'),
+                          ),
+                        ),
+                      ],
+                    ),
+                    TextButton(
+                      onPressed: resetAll,
+                      style: TextButton.styleFrom(foregroundColor: const Color(0xFF9A3412)),
+                      child: const Text('경고 기록·위험 장소 전부 지우기 (시연 전 초기화)'),
+                    ),
+                  ],
+                ],
+              ),
             ),
           ],
         );
