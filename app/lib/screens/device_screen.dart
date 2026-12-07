@@ -123,19 +123,27 @@ class _DeviceScreenState extends State<DeviceScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFFF2F2F7),
+      // 다른 탭들처럼 위쪽 바에 가운데 제목
+      appBar: AppBar(
+        title: const Text('히퍼 연결하기'),
+        backgroundColor: const Color(0xFFF2F2F7),
+      ),
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text('히퍼 연결하기', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 6),
-              const Text(
-                '폰 가까이에서 아래 "히퍼 찾기"를 누르면\n근처의 히퍼를 찾아 연결해요.',
-                style: TextStyle(fontSize: 14, color: Color(0xFF5F5F5A), height: 1.5),
+              // 제목과 너무 떨어져 보여서 살짝 위로 (아래 칸들은 간격을 줄여서 같이 올라옴)
+              Transform.translate(
+                offset: const Offset(0, -4),
+                child: const Text(
+                  '폰 가까이에서 아래 "히퍼 찾기"를 누르면\n근처의 히퍼를 찾아 연결해요.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 14, color: Color(0xFF5F5F5A), height: 1.5),
+                ),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 12),
 
               // 안내 그림
               Container(

@@ -239,7 +239,10 @@ class DeviceCard extends StatelessWidget {
                   borderRadius: BorderRadius.circular(16),
                   child: Opacity(
                     opacity: notLinked ? 0.4 : 1.0,   // 연결 안 되어 있으면 흐리게
-                    child: Image.asset('assets/images/puang.png', fit: BoxFit.cover),
+                    child: Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: Image.asset('assets/images/puang_love.png', fit: BoxFit.contain),
+                    ),
                   ),
                 ),
               ),

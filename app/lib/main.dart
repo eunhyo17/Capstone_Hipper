@@ -24,7 +24,13 @@ class HipperApp extends StatelessWidget {
     return MaterialApp(
       title: '히퍼',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(colorSchemeSeed: const Color(0xFF1F4FD1)),
+      theme: ThemeData(
+        colorSchemeSeed: const Color(0xFF1F4FD1),
+        // 상단바 제목: 크고 굵게
+        appBarTheme: const AppBarTheme(
+          titleTextStyle: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: Color(0xFF1B1B1A)),
+        ),
+      ),
       home: const MainShell(),
     );
   }

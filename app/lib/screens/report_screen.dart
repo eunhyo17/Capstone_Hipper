@@ -100,14 +100,15 @@ class HeadlineCard extends StatelessWidget {
       ),
       child: Row(
         children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(16),
-            child: Image.asset(
-              'assets/images/puang_happy.png',
-              width: 64,
-              height: 64,
-              fit: BoxFit.cover,
+          Container(
+            width: 64,
+            height: 64,
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: const Color(0xFFE3EAFB),
+              borderRadius: BorderRadius.circular(16),
             ),
+            child: Image.asset('assets/images/puang_wink.png', fit: BoxFit.contain),
           ),
           const SizedBox(width: 14),
           Expanded(
