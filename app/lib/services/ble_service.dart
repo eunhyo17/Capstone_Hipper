@@ -396,7 +396,7 @@ class BleService {
     if (AppSettings.phoneAlert.value) {
       NotificationService.showAlert(
         title: '⚠️ ${item.title}',
-        body: '충돌 ${ttc.toStringAsFixed(1)}초 전 · 고개를 들어 앞을 확인하세요',
+        body: '고개를 들어 앞을 확인하세요',
       );
     }
   }
