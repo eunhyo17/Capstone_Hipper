@@ -47,6 +47,7 @@ class LocationService {
   static final status = ValueNotifier<LocStatus>(LocStatus.unknown);
   static final hotspots = ValueNotifier<List<Hotspot>>([]);
   static final nearest = ValueNotifier<double?>(null); // 가장 가까운 위험 장소까지 거리(m)
+  static final position = ValueNotifier<Position?>(null); // 내 현재 위치 (지도용)
 
   // 마지막으로 받은 내 위치 (경고 기록할 때 바로 꺼내 씀)
   static Position? _last;
@@ -93,6 +94,7 @@ class LocationService {
     status.value = LocStatus.ok;
 
     _last = await Geolocator.getLastKnownPosition();
+    position.value = _last;
 
     await _sub?.cancel();
     _sub = Geolocator.getPositionStream(
@@ -113,6 +115,7 @@ class LocationService {
 
   static void _onPosition(Position p) {
     _last = p;
+    position.value = p;
     _check();
   }
 
