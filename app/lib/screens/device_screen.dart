@@ -16,6 +16,7 @@ class DeviceScreen extends StatefulWidget {
 class _DeviceScreenState extends State<DeviceScreen> {
   List<ScanResult> results = [];   // 검색으로 찾은 히퍼들
   bool isSearching = false;
+  bool searched = false;           // '히퍼 찾기'를 한 번이라도 눌렀는지
   BluetoothAdapterState adapter = BluetoothAdapterState.unknown;   // 폰 블루투스 켜짐/꺼짐
   String? connectingId;            // 지금 연결을 시도 중인 기기 ID
   String? connectedName;           // 연결된 기기 이름 (자동 연결이면 모름 → 'Hipper')
@@ -86,7 +87,10 @@ class _DeviceScreenState extends State<DeviceScreen> {
       snack('블루투스가 꺼져 있어요. 설정에서 켜 주세요');
       return;
     }
-    setState(() => results = []);
+    setState(() {
+      results = [];
+      searched = true;
+    });
     try {
       await BleService.startScan();   // 서비스 UUID로 걸러서 히퍼만 찾음
     } catch (e) {
@@ -128,7 +132,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
               const Text('히퍼 연결하기', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
               const SizedBox(height: 6),
               const Text(
-                '히퍼 뒤쪽 버튼을 3초간 눌러\n연결 모드로 바꿔 주세요.',
+                '폰 가까이에서 아래 "히퍼 찾기"를 누르면\n근처의 히퍼를 찾아 연결해요.',
                 style: TextStyle(fontSize: 14, color: Color(0xFF5F5F5A), height: 1.5),
               ),
               const SizedBox(height: 20),
@@ -178,7 +182,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
               ),
               const SizedBox(height: 8),
               const Text(
-                '연결하려면 블루투스와 알림 권한이 필요해요.',
+                '연결하려면 블루투스와 알림 권한이 필요해요.\n위치 권한을 허용하면 자주 경고가 난 곳도 알려 드려요.',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 12, color: Color(0xFF5F5F5A)),
               ),
@@ -262,7 +266,9 @@ class _DeviceScreenState extends State<DeviceScreen> {
 
     // 5) 아무것도 없을 때 안내
     if (items.isEmpty && !isSearching) {
-      items.add(const InfoText('아래 "히퍼 찾기"를 눌러 근처의 히퍼를 찾아 주세요.\n못 찾으면 히퍼가 켜져 있는지 확인해 주세요.'));
+      items.add(InfoText(searched
+          ? '근처에서 히퍼를 찾지 못했어요.\n히퍼가 켜져 있는지 확인하고 다시 찾아 주세요.'
+          : '아직 찾은 히퍼가 없어요.'));
     }
 
     return [

@@ -110,7 +110,7 @@ class _HomeScreenState extends State<HomeScreen> {
     AlertStore.add(item);   // 공용 목록에 추가 → 홈·리포트 둘 다 자동 갱신
     NotificationService.showAlert(
       title: '⚠️ ${item.title}',
-      body: '충돌 ${item.ttc.toStringAsFixed(1)}초 전 · 고개를 들어 앞을 확인하세요',
+      body: '고개를 들어 앞을 확인하세요',
     );
   }
 
@@ -120,7 +120,7 @@ class _HomeScreenState extends State<HomeScreen> {
     AlertStore.add(item);
     NotificationService.scheduleAlert(
       title: '⚠️ ${item.title}',
-      body: '충돌 ${item.ttc.toStringAsFixed(1)}초 전 · 고개를 들어 앞을 확인하세요',
+      body: '고개를 들어 앞을 확인하세요',
       delay: const Duration(seconds: 5),
     );
     ScaffoldMessenger.of(context).showSnackBar(

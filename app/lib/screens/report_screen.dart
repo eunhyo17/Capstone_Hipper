@@ -38,13 +38,6 @@ class _ReportScreenState extends State<ReportScreen> {
           final period = isWeekly ? '이번 주' : '오늘';
           final walkTime = isWeekly ? '2시간 10분' : '23분';   // 아직 가짜 (히퍼 데이터 필요)
 
-          // 평균 경고 시점 = 충돌까지 시간들의 평균
-          String avgTiming = '-';
-          if (list.isNotEmpty) {
-            final sum = list.fold<double>(0, (total, a) => total + a.ttc);
-            avgTiming = '${(sum / list.length).toStringAsFixed(1)}초 전';
-          }
-
           // 가장 위험했던 순간 = 충돌까지 시간이 가장 짧은 경고
           AlertItem? worst;
           for (final a in list) {
@@ -79,7 +72,7 @@ class _ReportScreenState extends State<ReportScreen> {
               const SizedBox(height: 12),
               HeadlineCard(text: '$period 히퍼가 위험한 순간을\n${list.length}번 알려줬어요'),
               const SizedBox(height: 12),
-              StatsCard(walkTime: walkTime, alertCount: '${list.length}회', avgTiming: avgTiming),
+              StatsCard(walkTime: walkTime, alertCount: '${list.length}회'),
               const SizedBox(height: 12),
               WeeklyChartCard(counts: weekCounts, todayIndex: now.weekday - 1),
               const SizedBox(height: 12),
@@ -134,12 +127,10 @@ class StatsCard extends StatelessWidget {
     super.key,
     required this.walkTime,
     required this.alertCount,
-    required this.avgTiming,
   });
 
   final String walkTime;
   final String alertCount;
-  final String avgTiming;
 
   @override
   Widget build(BuildContext context) {
@@ -153,7 +144,6 @@ class StatsCard extends StatelessWidget {
         children: [
           Expanded(child: StatItem(label: '폰 보며 걷기', value: walkTime)),
           Expanded(child: StatItem(label: '받은 경고', value: alertCount)),
-          Expanded(child: StatItem(label: '평균 경고 시점', value: avgTiming)),
         ],
       ),
     );
@@ -272,7 +262,7 @@ class WorstMomentCard extends StatelessWidget {
             ),
             const SizedBox(height: 2),
             Text(
-              '충돌 ${a.ttc.toStringAsFixed(1)}초 전에 경고 · 진동 + 배너',
+              '히퍼가 앞을 조심하라고 알려줬어요',
               style: const TextStyle(fontSize: 13, color: Color(0xFF5F5F5A)),
             ),
           ],

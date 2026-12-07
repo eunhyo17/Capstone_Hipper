@@ -38,6 +38,110 @@ class _MapScreenState extends State<MapScreen> {
     controller.move(LatLng(p.latitude, p.longitude), 17);
   }
 
+  bool expanded = false;   // 위쪽 카드가 펼쳐져 있는지
+
+  // 위험 장소 한 줄 (이동하면 카드를 접음)
+  Widget spotTile(Hotspot h, int number, double? meters) {
+    final color = h.isDemo ? Colors.orange : Colors.red;
+    final kind = h.isDemo ? '직접 등록한 곳' : '경고 ${h.count}회';
+    final far = meters == null
+        ? ''
+        : ' · 내 위치에서 ${meters < 1000 ? '${meters.round()}m' : '${(meters / 1000).toStringAsFixed(1)}km'}';
+    return ListTile(
+      dense: true,
+      leading: CircleAvatar(
+        radius: 14,
+        backgroundColor: color.withValues(alpha: 0.15),
+        child: Icon(Icons.warning_amber_rounded, size: 16, color: color),
+      ),
+      title: Text('위험 장소 $number', style: const TextStyle(fontSize: 14)),
+      subtitle: Text('$kind$far', style: const TextStyle(fontSize: 12)),
+      trailing: const Icon(Icons.chevron_right, size: 18),
+      onTap: () {
+        setState(() => expanded = false);
+        controller.move(LatLng(h.lat, h.lng), 17.5);
+      },
+    );
+  }
+
+  // 위쪽 카드: 평소엔 한 줄 요약, 누르면 아래로 펼쳐져 위험 장소 목록이 나옴
+  Widget topCard(List<Hotspot> spots, int locatedCount) {
+    final me = LocationService.position.value;
+    const dist = Distance();
+    final items = [
+      for (final h in spots)
+        (
+          spot: h,
+          meters: me == null
+              ? null
+              : dist.as(LengthUnit.Meter, LatLng(me.latitude, me.longitude), LatLng(h.lat, h.lng)),
+        ),
+    ];
+    if (me != null) {
+      items.sort((a, b) => a.meters!.compareTo(b.meters!));   // 가까운 곳이 위로
+    }
+    final open = expanded && spots.isNotEmpty;
+
+    return Material(
+      color: Colors.white.withValues(alpha: 0.95),
+      elevation: 4,
+      shadowColor: const Color(0x44000000),
+      borderRadius: BorderRadius.circular(14),
+      clipBehavior: Clip.antiAlias,
+      child: AnimatedSize(
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOut,
+        alignment: Alignment.topCenter,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            InkWell(
+              onTap: () {
+                if (spots.isEmpty) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('아직 위험 장소가 없어요')),
+                  );
+                  return;
+                }
+                setState(() => expanded = !expanded);
+              },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        spots.isEmpty
+                            ? '아직 위험 장소가 없어요 · 같은 곳에서 경고 3번 → 빨간 원'
+                            : '위험 장소 ${spots.length}곳 · 경고 위치 $locatedCount개',
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                    ),
+                    if (spots.isNotEmpty)
+                      Icon(open ? Icons.expand_less : Icons.expand_more, size: 20, color: const Color(0xFF5F5F5A)),
+                  ],
+                ),
+              ),
+            ),
+            if (open) ...[
+              const Divider(height: 1),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.35),
+                child: ListView.builder(
+                  shrinkWrap: true,
+                  padding: EdgeInsets.zero,
+                  itemCount: items.length,
+                  itemBuilder: (context, i) => spotTile(items[i].spot, i + 1, items[i].meters),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -112,25 +216,12 @@ class _MapScreenState extends State<MapScreen> {
                   ),
                 ],
               ),
-              // 위쪽 안내 카드
+              // 위쪽 안내 카드 (누르면 아래로 펼쳐져 위험 장소 목록)
               Positioned(
                 top: 12,
                 left: 16,
                 right: 16,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.92),
-                    borderRadius: BorderRadius.circular(14),
-                    boxShadow: const [BoxShadow(color: Color(0x22000000), blurRadius: 10)],
-                  ),
-                  child: Text(
-                    spots.isEmpty
-                        ? '아직 위험 장소가 없어요 · 같은 곳에서 경고 3번 → 빨간 원'
-                        : '위험 장소 ${spots.length}곳 · 경고 위치 ${located.length}개',
-                    style: const TextStyle(fontSize: 13),
-                  ),
-                ),
+                child: topCard(spots, located.length),
               ),
               // 내 위치로 가기
               Positioned(
