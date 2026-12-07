@@ -5,6 +5,7 @@ import 'models/app_settings.dart';
 import 'screens/home_screen.dart';
 import 'screens/report_screen.dart';
 import 'screens/device_screen.dart';
+import 'screens/map_screen.dart';
 import 'services/notification_service.dart';
 
 Future<void> main() async {
@@ -42,6 +43,7 @@ class _MainShellState extends State<MainShell> {
   final List<Widget> pages = const [
     HomeScreen(),
     ReportScreen(),
+    MapScreen(),
     DeviceScreen(),
   ];
 
@@ -81,6 +83,7 @@ class FloatingTabBar extends StatelessWidget {
   static const tabs = [
     TabInfo(Icons.home_outlined, Icons.home, '홈'),
     TabInfo(Icons.bar_chart_outlined, Icons.bar_chart, '리포트'),
+    TabInfo(Icons.map_outlined, Icons.map, '지도'),
     TabInfo(Icons.bluetooth, Icons.bluetooth, '기기'),
   ];
 
@@ -154,7 +157,7 @@ class _TabButton extends StatelessWidget {
       // 선택되면 회색 알약 배경이 부드럽게 나타남
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
-        width: 92,
+        width: 80,
         padding: const EdgeInsets.symmetric(vertical: 8),
         decoration: BoxDecoration(
           color: selected ? const Color(0x14000000) : Colors.transparent,
