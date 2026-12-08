@@ -45,6 +45,27 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  // 시연 도구는 평소엔 숨김. 위쪽 '히퍼' 제목을 2초 안에 5번 누르면 보이고/숨겨져요.
+  bool showDemo = false;
+  int _titleTaps = 0;
+  DateTime? _lastTitleTap;
+
+  void _onTitleTap() {
+    final now = DateTime.now();
+    if (_lastTitleTap == null || now.difference(_lastTitleTap!) > const Duration(seconds: 2)) {
+      _titleTaps = 0;
+    }
+    _lastTitleTap = now;
+    _titleTaps++;
+    if (_titleTaps >= 5) {
+      _titleTaps = 0;
+      setState(() => showDemo = !showDemo);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(showDemo ? '시연 도구를 켰어요' : '시연 도구를 숨겼어요')),
+      );
+    }
+  }
+
   static const testTitles = ['정면에 사람', '오른쪽 앞 자전거', '정면 기둥'];
   static const testTtcs = [1.2, 2.4, 1.7];   // 테스트용 충돌까지 시간
 
@@ -133,7 +154,11 @@ class _HomeScreenState extends State<HomeScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFFF2F2F7),
       appBar: AppBar(
-        title: const Text('히퍼'),
+        title: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: _onTitleTap,
+          child: const Text('히퍼'),
+        ),
         actions: [
           IconButton(
             icon: const Icon(Icons.settings_outlined),
@@ -174,21 +199,23 @@ class _HomeScreenState extends State<HomeScreen> {
               const MonitorSwitchCard(),
               const SizedBox(height: 12),
               RecentAlertsCard(alerts: alerts.take(5).toList()),   // 최근 5개만
-              const SizedBox(height: 20),
-              FilledButton.icon(
-                onPressed: sendAlertLater,
-                icon: const Icon(Icons.timer_outlined),
-                label: const Text('5초 뒤 위험 신호 보내기 (시연용)'),
-              ),
-              const SizedBox(height: 8),
-              OutlinedButton(
-                onPressed: sendFakeBytes,
-                child: const Text('지금 바로 경고 보내기(가짜)'),
-              ),
-              const SizedBox(height: 16),
-              const DemoStateCard(),
-              const SizedBox(height: 16),
-              const LocationDemoCard(),
+              if (showDemo) ...[
+                const SizedBox(height: 20),
+                FilledButton.icon(
+                  onPressed: sendAlertLater,
+                  icon: const Icon(Icons.timer_outlined),
+                  label: const Text('5초 뒤 위험 신호 보내기 (시연용)'),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton(
+                  onPressed: sendFakeBytes,
+                  child: const Text('지금 바로 경고 보내기(가짜)'),
+                ),
+                const SizedBox(height: 16),
+                const DemoStateCard(),
+                const SizedBox(height: 16),
+                const LocationDemoCard(),
+              ],
             ],
           );
         },
