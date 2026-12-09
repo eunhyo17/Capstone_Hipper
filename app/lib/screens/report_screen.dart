@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../models/alert_item.dart';
 import '../models/alert_store.dart';
+import '../services/usage_service.dart';
 
 const weekdayNames = ['월', '화', '수', '목', '금', '토', '일'];
 
@@ -36,7 +37,6 @@ class _ReportScreenState extends State<ReportScreen> {
 
           // ── 계산 ──
           final period = isWeekly ? '이번 주' : '오늘';
-          final walkTime = isWeekly ? '2시간 10분' : '23분';   // 아직 가짜 (히퍼 데이터 필요)
 
           // 가장 위험했던 순간 = 충돌까지 시간이 가장 짧은 경고
           AlertItem? worst;
@@ -72,7 +72,13 @@ class _ReportScreenState extends State<ReportScreen> {
               const SizedBox(height: 12),
               HeadlineCard(text: '$period 히퍼가 위험한 순간을\n${list.length}번 알려줬어요'),
               const SizedBox(height: 12),
-              StatsCard(walkTime: walkTime, alertCount: '${list.length}회'),
+              ListenableBuilder(
+                listenable: UsageService.tick,
+                builder: (context, _) => StatsCard(
+                  walkTime: UsageService.format(isWeekly ? UsageService.weekMs() : UsageService.todayMs()),
+                  alertCount: '${list.length}회',
+                ),
+              ),
               const SizedBox(height: 12),
               WeeklyChartCard(counts: weekCounts, todayIndex: now.weekday - 1),
               const SizedBox(height: 12),
@@ -143,7 +149,7 @@ class StatsCard extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Expanded(child: StatItem(label: '폰 보며 걷기', value: walkTime)),
+          Expanded(child: StatItem(label: '지켜 준 시간', value: walkTime)),
           Expanded(child: StatItem(label: '받은 경고', value: alertCount)),
         ],
       ),

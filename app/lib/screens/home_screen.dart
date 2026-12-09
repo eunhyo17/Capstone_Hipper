@@ -5,6 +5,7 @@ import '../models/alert_store.dart';
 import '../models/app_settings.dart';
 import '../services/notification_service.dart';
 import '../services/ble_service.dart';
+import '../services/usage_service.dart';
 import '../services/location_service.dart';
 import 'settings_screen.dart';
 
@@ -75,6 +76,7 @@ class _HomeScreenState extends State<HomeScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       await NotificationService.requestPermission(); // 알림 허용 팝업이 끝난 뒤에
       BleService.init();
+      UsageService.init(); // 히퍼가 지켜 준 시간 세기 시작
       BleService.autoConnect();
       LocationService.init(); // 위치 허용 팝업 + 위험 장소 지켜보기
     });
@@ -186,8 +188,14 @@ class _HomeScreenState extends State<HomeScreen> {
               const SizedBox(height: 12),
               Row(
                 children: [
-                  const Expanded(
-                    child: SummaryCard(label: '오늘 폰 보며 걸은 시간', value: '23분'),
+                  Expanded(
+                    child: ListenableBuilder(
+                      listenable: UsageService.tick,
+                      builder: (context, _) => SummaryCard(
+                        label: '오늘 히퍼가 지켜 준 시간',
+                        value: UsageService.format(UsageService.todayMs()),
+                      ),
+                    ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
