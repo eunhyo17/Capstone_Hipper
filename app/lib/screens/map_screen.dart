@@ -4,6 +4,8 @@ import 'package:latlong2/latlong.dart';
 import '../models/alert_item.dart';
 import '../models/alert_store.dart';
 import '../services/location_service.dart';
+import '../services/place_search.dart';
+import 'place_search_sheet.dart';
 
 // 지도 탭: 위험 장소(빨간 원) + 알림 제외 구역(초록 원) + 경고가 난 자리(점) + 내 위치(파란 점)
 class MapScreen extends StatefulWidget {
@@ -43,16 +45,45 @@ class _MapScreenState extends State<MapScreen> {
     final zone = LocationService.quietZones.value
         .where((z) => z.contains(point.latitude, point.longitude))
         .firstOrNull;
-    final adding = zone == null;
-    final radius = LocationService.quietRadius.round();
+    if (zone == null) {
+      if (await confirmZone(adding: true)) {
+        // 목록에서 어딘지 알아볼 수 있게 주소를 같이 저장
+        final address = await findAddress(point.latitude, point.longitude);
+        await LocationService.addQuietZone(point.latitude, point.longitude, name: address);
+      }
+    } else if (await confirmZone(adding: false)) {
+      await LocationService.removeQuietZone(zone);
+    }
+  }
 
+  // '제외 구역' 버튼: 만든 구역 보기·삭제, 주소 검색 → 지도를 그곳으로 옮기고 → 만들지 물어봄
+  Future<void> addZoneBySearch() async {
+    final place = await showModalBottomSheet<Place>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,      // 키보드가 올라와도 상태바를 덮지 않게
+      useRootNavigator: true, // 하단바 위로 올라오게
+      showDragHandle: true,
+      builder: (_) => const PlaceSearchSheet(),
+    );
+    if (place == null || !mounted) return;
+
+    controller.move(LatLng(place.lat, place.lng), 17);
+    if (await confirmZone(adding: true, placeName: place.name)) {
+      await LocationService.addQuietZone(place.lat, place.lng, name: place.name);
+    }
+  }
+
+  Future<bool> confirmZone({required bool adding, String? placeName}) async {
+    final radius = LocationService.quietRadius.round();
+    final where = placeName ?? '여기';
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(adding ? '알림 제외 구역 만들기' : '알림 제외 구역 삭제'),
         content: Text(
           adding
-              ? '여기서 반경 ${radius}m 안에서는 위험 장소 미리 알림을 보내지 않아요.\n히퍼의 장애물 경고는 그대로 울려요.'
+              ? '$where에서 반경 ${radius}m 안에서는 위험 장소 미리 알림을 보내지 않아요.\n히퍼의 장애물 경고는 그대로 울려요.'
               : '이 구역을 지우면 위험 장소 미리 알림을 다시 받아요.',
         ),
         actions: [
@@ -61,13 +92,7 @@ class _MapScreenState extends State<MapScreen> {
         ],
       ),
     );
-    if (ok != true) return;
-
-    if (adding) {
-      await LocationService.addQuietZone(point.latitude, point.longitude);
-    } else {
-      await LocationService.removeQuietZone(zone);
-    }
+    return ok == true;
   }
 
   bool expanded = false;   // 위쪽 카드가 펼쳐져 있는지
@@ -154,7 +179,7 @@ class _MapScreenState extends State<MapScreen> {
                           ),
                           const SizedBox(height: 2),
                           const Text(
-                            '지도를 길게 누르면 알림 제외 구역(초록 원)을 만들어요',
+                            '알림 제외 구역(초록 원)은 아래 버튼에서 관리해요',
                             style: TextStyle(fontSize: 11, color: Color(0xFF5F5F5A)),
                           ),
                         ],
@@ -280,6 +305,24 @@ class _MapScreenState extends State<MapScreen> {
                 left: 16,
                 right: 16,
                 child: topCard(spots, located.length),
+              ),
+              // 알림 제외 구역 만들기 (왼쪽 아래 정보 버튼과 '내 위치' 버튼 사이)
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 124,
+                child: Center(
+                  child: SizedBox(
+                    height: 40, // 옆의 '내 위치' 버튼과 같은 높이
+                    child: FloatingActionButton.extended(
+                      heroTag: 'quietZone',
+                      onPressed: addZoneBySearch,
+                      icon: const Icon(Icons.notifications_off_outlined, size: 18),
+                      label: const Text('제외 구역'),
+                      extendedPadding: const EdgeInsets.symmetric(horizontal: 14),
+                    ),
+                  ),
+                ),
               ),
               // 내 위치로 가기
               Positioned(

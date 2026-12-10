@@ -28,10 +28,11 @@ class Hotspot {
 
 // 알림 제외 구역 1곳 (사용자가 지도에서 지정)
 class QuietZone {
-  const QuietZone({required this.lat, required this.lng});
+  const QuietZone({required this.lat, required this.lng, this.name});
 
   final double lat;
   final double lng;
+  final String? name; // 검색해서 만든 구역의 장소 이름 (지도를 길게 눌러 만들면 없음)
 
   bool contains(double lat, double lng) =>
       Geolocator.distanceBetween(lat, lng, this.lat, this.lng) <= LocationService.quietRadius;
@@ -233,8 +234,8 @@ class LocationService {
   }
 
   // ── 알림 제외 구역 ──
-  static Future<void> addQuietZone(double lat, double lng) async {
-    quietZones.value = [...quietZones.value, QuietZone(lat: lat, lng: lng)];
+  static Future<void> addQuietZone(double lat, double lng, {String? name}) async {
+    quietZones.value = [...quietZones.value, QuietZone(lat: lat, lng: lng, name: name)];
     await _saveQuiet();
   }
 
@@ -245,7 +246,9 @@ class LocationService {
 
   static Future<void> _saveQuiet() async {
     final prefs = await SharedPreferences.getInstance();
-    final text = jsonEncode(quietZones.value.map((z) => {'lat': z.lat, 'lng': z.lng}).toList());
+    final text = jsonEncode(
+      quietZones.value.map((z) => {'lat': z.lat, 'lng': z.lng, 'name': z.name}).toList(),
+    );
     await prefs.setString(_quietKey, text);
   }
 
@@ -258,6 +261,7 @@ class LocationService {
         .map((e) => QuietZone(
               lat: (e['lat'] as num).toDouble(),
               lng: (e['lng'] as num).toDouble(),
+              name: e['name'] as String?,
             ))
         .toList();
   }
