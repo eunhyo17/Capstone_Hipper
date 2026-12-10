@@ -5,7 +5,7 @@ import '../models/alert_item.dart';
 import '../models/alert_store.dart';
 import '../services/location_service.dart';
 
-// 지도 탭: 위험 장소(빨간 원) + 경고가 난 자리(점) + 내 위치(파란 점)
+// 지도 탭: 위험 장소(빨간 원) + 알림 제외 구역(초록 원) + 경고가 난 자리(점) + 내 위치(파란 점)
 class MapScreen extends StatefulWidget {
   const MapScreen({super.key});
 
@@ -36,6 +36,38 @@ class _MapScreenState extends State<MapScreen> {
       return;
     }
     controller.move(LatLng(p.latitude, p.longitude), 17);
+  }
+
+  // 지도를 길게 누르면: 제외 구역 안이면 삭제, 밖이면 추가 (둘 다 한 번 물어봄)
+  Future<void> onLongPress(LatLng point) async {
+    final zone = LocationService.quietZones.value
+        .where((z) => z.contains(point.latitude, point.longitude))
+        .firstOrNull;
+    final adding = zone == null;
+    final radius = LocationService.quietRadius.round();
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(adding ? '알림 제외 구역 만들기' : '알림 제외 구역 삭제'),
+        content: Text(
+          adding
+              ? '여기서 반경 ${radius}m 안에서는 위험 장소 미리 알림을 보내지 않아요.\n히퍼의 장애물 경고는 그대로 울려요.'
+              : '이 구역을 지우면 위험 장소 미리 알림을 다시 받아요.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('취소')),
+          TextButton(onPressed: () => Navigator.pop(context, true), child: Text(adding ? '만들기' : '삭제')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+
+    if (adding) {
+      await LocationService.addQuietZone(point.latitude, point.longitude);
+    } else {
+      await LocationService.removeQuietZone(zone);
+    }
   }
 
   bool expanded = false;   // 위쪽 카드가 펼쳐져 있는지
@@ -111,11 +143,21 @@ class _MapScreenState extends State<MapScreen> {
                 child: Row(
                   children: [
                     Expanded(
-                      child: Text(
-                        spots.isEmpty
-                            ? '아직 위험 장소가 없어요 · 같은 곳에서 경고 3번 → 빨간 원'
-                            : '위험 장소 ${spots.length}곳 · 경고 위치 $locatedCount개',
-                        style: const TextStyle(fontSize: 13),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            spots.isEmpty
+                                ? '아직 위험 장소가 없어요 · 같은 곳에서 경고 3번 → 빨간 원'
+                                : '위험 장소 ${spots.length}곳 · 경고 위치 $locatedCount개',
+                            style: const TextStyle(fontSize: 13),
+                          ),
+                          const SizedBox(height: 2),
+                          const Text(
+                            '지도를 길게 누르면 알림 제외 구역(초록 원)을 만들어요',
+                            style: TextStyle(fontSize: 11, color: Color(0xFF5F5F5A)),
+                          ),
+                        ],
                       ),
                     ),
                     if (spots.isNotEmpty)
@@ -154,6 +196,7 @@ class _MapScreenState extends State<MapScreen> {
         listenable: Listenable.merge([
           LocationService.hotspots,
           LocationService.position,
+          LocationService.quietZones,
           AlertStore.alerts,
         ]),
         builder: (context, _) {
@@ -168,6 +211,7 @@ class _MapScreenState extends State<MapScreen> {
                 options: MapOptions(
                   initialCenter: startCenter(),
                   initialZoom: 17,
+                  onLongPress: (_, point) => onLongPress(point),
                 ),
                 children: [
                   TileLayer(
@@ -175,6 +219,20 @@ class _MapScreenState extends State<MapScreen> {
                     userAgentPackageName: 'app',
                     // 고해상도 화면(아이폰)에서 글자가 뭉개지지 않게
                     retinaMode: RetinaMode.isHighDensity(context),
+                  ),
+                  // 알림 제외 구역: 반경 100m 초록 원
+                  CircleLayer(
+                    circles: [
+                      for (final z in LocationService.quietZones.value)
+                        CircleMarker(
+                          point: LatLng(z.lat, z.lng),
+                          radius: LocationService.quietRadius,
+                          useRadiusInMeter: true,
+                          color: Colors.green.withValues(alpha: 0.18),
+                          borderColor: Colors.green,
+                          borderStrokeWidth: 2,
+                        ),
+                    ],
                   ),
                   // 위험 장소: 반경 30m 원 (직접 등록한 곳은 주황)
                   CircleLayer(
