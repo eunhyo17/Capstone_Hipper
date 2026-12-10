@@ -8,6 +8,7 @@ import '../models/alert_store.dart';
 import '../models/app_settings.dart';
 import 'notification_service.dart';
 import 'location_service.dart';
+import 'usage_service.dart';
 
 // 히퍼와의 블루투스 연결 담당
 // 메시지 약속표: claude/hipper_BLE_약속표_보드구현.md
@@ -366,6 +367,12 @@ class BleService {
         } else if (data[1] == 1) {
           AppSettings.deviceState.value = DeviceState.connected;
         }
+        break;
+
+      case 5: // 지켜 준 시간 [5, b0, b1, b2, b3] — 히퍼가 센 누적 초 (b0이 낮은 자리)
+        if (data.length < 5) return;
+        final sec = data[1] | (data[2] << 8) | (data[3] << 16) | (data[4] << 24);
+        UsageService.onBoardSeconds(sec);
         break;
 
       case 4: // 생존 신호 [4] — 받기만 하고 할 일 없음

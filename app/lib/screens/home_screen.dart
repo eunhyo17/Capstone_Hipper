@@ -5,6 +5,7 @@ import '../models/alert_store.dart';
 import '../models/app_settings.dart';
 import '../services/notification_service.dart';
 import '../services/ble_service.dart';
+import '../services/usage_service.dart';
 import '../services/location_service.dart';
 import 'settings_screen.dart';
 
@@ -75,6 +76,7 @@ class _HomeScreenState extends State<HomeScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       await NotificationService.requestPermission(); // 알림 허용 팝업이 끝난 뒤에
       BleService.init();
+      UsageService.init(); // 히퍼가 보내 준 지켜 준 시간 불러오기
       BleService.autoConnect();
       LocationService.init(); // 위치 허용 팝업 + 위험 장소 지켜보기
     });
@@ -149,6 +151,48 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  // 시연/PPT용: 지켜 준 시간을 직접 정하기
+  Future<void> _setUsage() async {
+    final todayCtrl = TextEditingController();
+    final weekCtrl = TextEditingController();
+    final action = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('지켜 준 시간 직접 넣기'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: todayCtrl,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: '오늘 (분)', hintText: '예: 47'),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: weekCtrl,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: '이번 주 전체 (분)', hintText: '예: 130'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, 'reset'), child: const Text('0으로 초기화')),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('취소')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, 'ok'), child: const Text('넣기')),
+        ],
+      ),
+    );
+    final t = int.tryParse(todayCtrl.text.trim());
+    final w = int.tryParse(weekCtrl.text.trim());
+    todayCtrl.dispose();
+    weekCtrl.dispose();
+    if (action == 'reset') {
+      await UsageService.reset();
+    } else if (action == 'ok' && t != null) {
+      await UsageService.setSample(todayMin: t, weekMin: w ?? t);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -186,8 +230,14 @@ class _HomeScreenState extends State<HomeScreen> {
               const SizedBox(height: 12),
               Row(
                 children: [
-                  const Expanded(
-                    child: SummaryCard(label: '오늘 폰 보며 걸은 시간', value: '23분'),
+                  Expanded(
+                    child: ListenableBuilder(
+                      listenable: UsageService.tick,
+                      builder: (context, _) => SummaryCard(
+                        label: '오늘 히퍼가 지켜 준 시간',
+                        value: UsageService.formatClock(UsageService.todayMs()),
+                      ),
+                    ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -214,6 +264,11 @@ class _HomeScreenState extends State<HomeScreen> {
                 const SizedBox(height: 16),
                 const DemoStateCard(),
                 const SizedBox(height: 16),
+                OutlinedButton(
+                  onPressed: _setUsage,
+                  child: const Text('지켜 준 시간 직접 넣기 (시연용)'),
+                ),
+                const SizedBox(height: 16),
                 const LocationDemoCard(),
               ],
             ],
@@ -230,11 +285,10 @@ class DeviceCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([AppSettings.isOn, AppSettings.deviceState, AppSettings.battery]),
+      listenable: Listenable.merge([AppSettings.isOn, AppSettings.deviceState]),
       builder: (context, _) {
         final state = AppSettings.deviceState.value;
         final status = statusOf(AppSettings.isOn.value, state);
-        final battery = AppSettings.battery.value;
         final notLinked = state == DeviceState.disconnected || state == DeviceState.reconnecting;
 
         // 상태에 맞는 연결 문구
@@ -244,7 +298,7 @@ class DeviceCard extends StatelessWidget {
         } else if (state == DeviceState.reconnecting) {
           connText = '연결 끊김 · 다시 연결 중…';
         } else {
-          connText = '연결됨 · 배터리 ${battery == null ? '--' : '$battery%'}';
+          connText = '연결됨 · 히퍼가 지켜보는 중';
         }
 
         return Container(
@@ -329,7 +383,7 @@ class MonitorSwitchCard extends StatelessWidget {
         } else if (state == DeviceState.reconnecting) {
           subText = '연결되면 다시 앞을 지켜봐요';
         } else if (!isOn) {
-          subText = '카메라가 꺼져 있어요 · 배터리 절약 중';
+          subText = '카메라가 꺼져 있어요 · 절전 중';
         } else if (state == DeviceState.resting) {
           subText = '걷지 않거나 주머니 속이라 잠시 쉬고 있어요';
         } else {
