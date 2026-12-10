@@ -297,6 +297,10 @@ class DeviceCard extends StatelessWidget {
           connText = '연결 안 됨 · 기기 탭에서 연결해 주세요';
         } else if (state == DeviceState.reconnecting) {
           connText = '연결 끊김 · 다시 연결 중…';
+        } else if (!AppSettings.isOn.value) {
+          connText = '연결됨 · 히퍼가 꺼져 있어요';
+        } else if (state == DeviceState.resting) {
+          connText = '연결됨 · 히퍼가 쉬는 중';
         } else {
           connText = '연결됨 · 히퍼가 지켜보는 중';
         }
@@ -479,13 +483,13 @@ class _LocationDemoCardState extends State<LocationDemoCard> {
     ));
   }
 
-  // 시연 전에 깨끗하게: 경고 기록 + 위험 장소 전부 지우기
+  // 시연 전에 깨끗하게: 경고 기록 + 위험 장소 + 지켜 준 시간 전부 지우기
   Future<void> resetAll() async {
     final yes = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('전부 지울까요?'),
-        content: const Text('경고 기록과 위험 장소가 모두 지워져요. 리포트도 비워져요.'),
+        content: const Text('경고 기록, 위험 장소, 지켜 준 시간이 모두 지워져요. 리포트도 비워져요.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('취소')),
           TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('지우기')),
@@ -494,9 +498,10 @@ class _LocationDemoCardState extends State<LocationDemoCard> {
     );
     if (yes != true) return;
     await LocationService.resetAll();
+    await UsageService.reset();
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('경고 기록과 위험 장소를 모두 지웠어요')),
+      const SnackBar(content: Text('경고 기록, 위험 장소, 지켜 준 시간을 모두 지웠어요')),
     );
   }
 
@@ -584,7 +589,7 @@ class _LocationDemoCardState extends State<LocationDemoCard> {
                     TextButton(
                       onPressed: resetAll,
                       style: TextButton.styleFrom(foregroundColor: const Color(0xFF9A3412)),
-                      child: const Text('경고 기록·위험 장소 전부 지우기 (시연 전 초기화)'),
+                      child: const Text('경고·위험 장소·지켜 준 시간 전부 지우기 (시연 전 초기화)'),
                     ),
                   ],
                 ],
