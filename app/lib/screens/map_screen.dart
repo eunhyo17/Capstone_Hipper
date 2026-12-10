@@ -40,23 +40,57 @@ class _MapScreenState extends State<MapScreen> {
     controller.move(LatLng(p.latitude, p.longitude), 17);
   }
 
-  // 지도를 길게 누르면: 제외 구역 안이면 삭제, 밖이면 추가 (둘 다 한 번 물어봄)
+  // ── 만들기 전 미리보기 ──
+  LatLng? draft;          // 미리보기 중인 구역의 중심 (null이면 미리보기 아님)
+  String? draftName;
+  double draftRadius = LocationService.quietRadius;
+  bool saving = false;
+
+  void startPreview(LatLng point, {String? name}) {
+    controller.move(point, 15.8); // 가장 큰 원(300m)도 화면에 들어오는 크기
+    setState(() {
+      draft = point;
+      draftName = name;
+      draftRadius = LocationService.quietRadius;
+    });
+  }
+
+  Future<void> saveDraft() async {
+    final point = draft!;
+    final radius = draftRadius;
+    setState(() => saving = true);
+    // 목록에서 어딘지 알아볼 수 있게 주소를 같이 저장
+    final name = draftName ?? await findAddress(point.latitude, point.longitude);
+    await LocationService.addQuietZone(point.latitude, point.longitude, name: name, radius: radius);
+    if (!mounted) return;
+    setState(() {
+      draft = null;
+      saving = false;
+    });
+  }
+
+  // 지도를 길게 누르면: 제외 구역 안이면 삭제할지 묻고, 밖이면 미리보기를 시작
   Future<void> onLongPress(LatLng point) async {
+    if (saving) return;
+    // 미리보기 중에 다시 길게 누르면 위치만 옮김
+    if (draft != null) {
+      setState(() {
+        draft = point;
+        draftName = null;
+      });
+      return;
+    }
     final zone = LocationService.quietZones.value
         .where((z) => z.contains(point.latitude, point.longitude))
         .firstOrNull;
     if (zone == null) {
-      if (await confirmZone(adding: true)) {
-        // 목록에서 어딘지 알아볼 수 있게 주소를 같이 저장
-        final address = await findAddress(point.latitude, point.longitude);
-        await LocationService.addQuietZone(point.latitude, point.longitude, name: address);
-      }
-    } else if (await confirmZone(adding: false)) {
+      startPreview(point);
+    } else if (await confirmDelete()) {
       await LocationService.removeQuietZone(zone);
     }
   }
 
-  // '제외 구역' 버튼: 만든 구역 보기·삭제, 주소 검색 → 지도를 그곳으로 옮기고 → 만들지 물어봄
+  // '제외 구역' 버튼: 만든 구역 보기·삭제, 주소 검색 → 지도를 그곳으로 옮기고 → 미리보기
   Future<void> addZoneBySearch() async {
     final place = await showModalBottomSheet<Place>(
       context: context,
@@ -68,31 +102,72 @@ class _MapScreenState extends State<MapScreen> {
     );
     if (place == null || !mounted) return;
 
-    controller.move(LatLng(place.lat, place.lng), 17);
-    if (await confirmZone(adding: true, placeName: place.name)) {
-      await LocationService.addQuietZone(place.lat, place.lng, name: place.name);
-    }
+    startPreview(LatLng(place.lat, place.lng), name: place.name);
   }
 
-  Future<bool> confirmZone({required bool adding, String? placeName}) async {
-    final radius = LocationService.quietRadius.round();
-    final where = placeName ?? '여기';
+  Future<bool> confirmDelete() async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(adding ? '알림 제외 구역 만들기' : '알림 제외 구역 삭제'),
-        content: Text(
-          adding
-              ? '$where에서 반경 ${radius}m 안에서는 위험 장소 미리 알림을 보내지 않아요.\n히퍼의 장애물 경고는 그대로 울려요.'
-              : '이 구역을 지우면 위험 장소 미리 알림을 다시 받아요.',
-        ),
+        title: const Text('알림 제외 구역 삭제'),
+        content: const Text('이 구역을 지우면 위험 장소 미리 알림을 다시 받아요.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('취소')),
-          TextButton(onPressed: () => Navigator.pop(context, true), child: Text(adding ? '만들기' : '삭제')),
+          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('삭제')),
         ],
       ),
     );
     return ok == true;
+  }
+
+  // 아래쪽 반경 고르기 패널 (슬라이더를 움직이면 지도의 원이 같이 바뀜)
+  Widget radiusPanel() {
+    const min = LocationService.quietRadiusMin;
+    const max = LocationService.quietRadiusMax;
+    return Material(
+      color: Colors.white,
+      elevation: 6,
+      borderRadius: BorderRadius.circular(16),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              draftName ?? '지도에서 고른 곳',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              '반경 ${draftRadius.round()}m 안에서는 미리 알림을 보내지 않아요',
+              style: const TextStyle(fontSize: 12, color: Color(0xFF5F5F5A)),
+            ),
+            Slider(
+              value: draftRadius,
+              min: min,
+              max: max,
+              divisions: (max - min) ~/ 10, // 10m 단위
+              label: '${draftRadius.round()}m',
+              onChanged: saving ? null : (v) => setState(() => draftRadius = v.roundToDouble()),
+            ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                TextButton(
+                  onPressed: saving ? null : () => setState(() => draft = null),
+                  child: const Text('취소'),
+                ),
+                const SizedBox(width: 8),
+                FilledButton(onPressed: saving ? null : saveDraft, child: const Text('만들기')),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   bool expanded = false;   // 위쪽 카드가 펼쳐져 있는지
@@ -245,17 +320,27 @@ class _MapScreenState extends State<MapScreen> {
                     // 고해상도 화면(아이폰)에서 글자가 뭉개지지 않게
                     retinaMode: RetinaMode.isHighDensity(context),
                   ),
-                  // 알림 제외 구역: 반경 100m 초록 원
+                  // 알림 제외 구역: 초록 원
                   CircleLayer(
                     circles: [
                       for (final z in LocationService.quietZones.value)
                         CircleMarker(
                           point: LatLng(z.lat, z.lng),
-                          radius: LocationService.quietRadius,
+                          radius: z.radius,
                           useRadiusInMeter: true,
                           color: Colors.green.withValues(alpha: 0.18),
                           borderColor: Colors.green,
                           borderStrokeWidth: 2,
+                        ),
+                      // 미리보기 원
+                      if (draft != null)
+                        CircleMarker(
+                          point: draft!,
+                          radius: draftRadius,
+                          useRadiusInMeter: true,
+                          color: Colors.green.withValues(alpha: 0.3),
+                          borderColor: Colors.green.shade800,
+                          borderStrokeWidth: 3,
                         ),
                     ],
                   ),
@@ -306,8 +391,11 @@ class _MapScreenState extends State<MapScreen> {
                 right: 16,
                 child: topCard(spots, located.length),
               ),
+              // 미리보기 중에는 아래 버튼 대신 반경 고르기 패널
+              if (draft != null)
+                Positioned(left: 16, right: 16, bottom: 112, child: radiusPanel()),
               // 알림 제외 구역 만들기 (왼쪽 아래 정보 버튼과 '내 위치' 버튼 사이)
-              Positioned(
+              if (draft == null) Positioned(
                 left: 0,
                 right: 0,
                 bottom: 124,
@@ -325,7 +413,7 @@ class _MapScreenState extends State<MapScreen> {
                 ),
               ),
               // 내 위치로 가기
-              Positioned(
+              if (draft == null) Positioned(
                 right: 16,
                 bottom: 120,
                 child: FloatingActionButton.small(

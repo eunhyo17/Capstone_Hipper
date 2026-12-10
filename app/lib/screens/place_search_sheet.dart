@@ -96,7 +96,7 @@ class _PlaceSearchSheetState extends State<PlaceSearchSheet> {
                   style: const TextStyle(fontSize: 15),
                 ),
                 subtitle: Text(
-                  '반경 ${LocationService.quietRadius.round()}m',
+                  '반경 ${zone.radius.round()}m',
                   style: const TextStyle(fontSize: 12),
                 ),
                 trailing: IconButton(

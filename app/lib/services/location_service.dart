@@ -28,14 +28,20 @@ class Hotspot {
 
 // 알림 제외 구역 1곳 (사용자가 지도에서 지정)
 class QuietZone {
-  const QuietZone({required this.lat, required this.lng, this.name});
+  const QuietZone({
+    required this.lat,
+    required this.lng,
+    this.name,
+    this.radius = LocationService.quietRadius,
+  });
 
   final double lat;
   final double lng;
-  final String? name; // 검색해서 만든 구역의 장소 이름 (지도를 길게 눌러 만들면 없음)
+  final String? name; // 장소 이름이나 주소 (못 찾으면 없음)
+  final double radius; // 반경(m)
 
   bool contains(double lat, double lng) =>
-      Geolocator.distanceBetween(lat, lng, this.lat, this.lng) <= LocationService.quietRadius;
+      Geolocator.distanceBetween(lat, lng, this.lat, this.lng) <= radius;
 }
 
 // 위치 사용 상태
@@ -54,7 +60,9 @@ class LocationService {
   static const enterRadius = 30.0;   // 위험 장소에 이만큼 가까워지면 선경고
   static const leaveRadius = 50.0;   // 이만큼 멀어지면 '벗어남' (다음에 다시 들어오면 또 경고)
   static const cooldown = Duration(minutes: 10); // 같은 장소는 10분에 1번만 경고
-  static const quietRadius = 100.0;  // 알림 제외 구역 반경(m). GPS 오차보다 충분히 크게
+  static const quietRadius = 100.0;    // 알림 제외 구역 기본 반경(m)
+  static const quietRadiusMin = 50.0;  // 이보다 작으면 GPS 오차 때문에 안에 있어도 밖으로 판단할 수 있음
+  static const quietRadiusMax = 300.0;
 
   // 화면이 지켜볼 값
   static final status = ValueNotifier<LocStatus>(LocStatus.unknown);
@@ -234,8 +242,16 @@ class LocationService {
   }
 
   // ── 알림 제외 구역 ──
-  static Future<void> addQuietZone(double lat, double lng, {String? name}) async {
-    quietZones.value = [...quietZones.value, QuietZone(lat: lat, lng: lng, name: name)];
+  static Future<void> addQuietZone(
+    double lat,
+    double lng, {
+    String? name,
+    double radius = quietRadius,
+  }) async {
+    quietZones.value = [
+      ...quietZones.value,
+      QuietZone(lat: lat, lng: lng, name: name, radius: radius),
+    ];
     await _saveQuiet();
   }
 
@@ -247,7 +263,9 @@ class LocationService {
   static Future<void> _saveQuiet() async {
     final prefs = await SharedPreferences.getInstance();
     final text = jsonEncode(
-      quietZones.value.map((z) => {'lat': z.lat, 'lng': z.lng, 'name': z.name}).toList(),
+      quietZones.value
+          .map((z) => {'lat': z.lat, 'lng': z.lng, 'name': z.name, 'radius': z.radius})
+          .toList(),
     );
     await prefs.setString(_quietKey, text);
   }
@@ -262,6 +280,7 @@ class LocationService {
               lat: (e['lat'] as num).toDouble(),
               lng: (e['lng'] as num).toDouble(),
               name: e['name'] as String?,
+              radius: (e['radius'] as num?)?.toDouble() ?? quietRadius, // 예전에 만든 구역은 100m
             ))
         .toList();
   }
