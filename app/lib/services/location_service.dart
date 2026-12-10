@@ -56,7 +56,8 @@ enum LocStatus {
 class LocationService {
   // ── 기준값 (발표 전에 바꿔도 됨) ──
   static const hotspotRadius = 30.0; // 이 반경(m) 안의 경고를 한 장소로 묶음
-  static const minAlerts = 3;        // 경고가 이만큼 쌓이면 위험 장소
+  static const minVisits = 3;        // 같은 장소를 이만큼 '따로따로' 지나며 경고를 받으면 위험 장소
+  static const visitGap = Duration(minutes: 10); // 이 시간 이상 떨어진 경고만 새 방문으로 셈 (연달아 온 경고는 한 번)
   static const enterRadius = 30.0;   // 위험 장소에 이만큼 가까워지면 선경고
   static const leaveRadius = 50.0;   // 이만큼 멀어지면 '벗어남' (다음에 다시 들어오면 또 경고)
   static const cooldown = Duration(minutes: 10); // 같은 장소는 10분에 1번만 경고
@@ -154,7 +155,9 @@ class LocationService {
       ..sort((a, b) => a.time.compareTo(b.time));
 
     final centers = <List<double>>[];
-    final counts = <int>[];
+    final counts = <int>[];                 // 경고 전체 개수 (표시용)
+    final visits = <int>[];                 // 방문 횟수 (위험 장소 판단용)
+    final lastVisit = <DateTime>[];         // 그 장소에서 마지막으로 센 경고 시각
     for (final a in located) {
       var found = -1;
       for (var i = 0; i < centers.length; i++) {
@@ -167,14 +170,21 @@ class LocationService {
       if (found == -1) {
         centers.add([a.lat!, a.lng!]);
         counts.add(1);
+        visits.add(1);
+        lastVisit.add(a.time);
       } else {
         counts[found]++;
+        // 지난 경고와 충분히 떨어져 있어야 새 방문으로 셈 (한 번 지나가며 연달아 온 경고는 한 번)
+        if (a.time.difference(lastVisit[found]) >= visitGap) {
+          visits[found]++;
+        }
+        lastVisit[found] = a.time;
       }
     }
 
     final list = <Hotspot>[
       for (var i = 0; i < centers.length; i++)
-        if (counts[i] >= minAlerts)
+        if (visits[i] >= minVisits)
           Hotspot(lat: centers[i][0], lng: centers[i][1], count: counts[i]),
       ..._demoSpots,
     ];
