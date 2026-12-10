@@ -75,7 +75,7 @@ class _ReportScreenState extends State<ReportScreen> {
               ListenableBuilder(
                 listenable: UsageService.tick,
                 builder: (context, _) => StatsCard(
-                  walkTime: UsageService.format(isWeekly ? UsageService.weekMs() : UsageService.todayMs()),
+                  walkTime: UsageService.formatClock(isWeekly ? UsageService.weekMs() : UsageService.todayMs()),
                   alertCount: '${list.length}회',
                 ),
               ),

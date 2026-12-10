@@ -4,6 +4,7 @@ import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../models/app_settings.dart';
 import '../services/ble_service.dart';
+import '../services/usage_service.dart';
 
 // 히퍼 연결하기 (기기 탭) — 진짜 블루투스 검색·연결
 class DeviceScreen extends StatefulWidget {
@@ -175,10 +176,10 @@ class _DeviceScreenState extends State<DeviceScreen> {
               ),
               const SizedBox(height: 12),
 
-              // 연결 상태나 배터리가 바뀌면 목록 다시 그리기
+              // 연결 상태나 지켜 준 시간이 바뀌면 목록 다시 그리기
               Expanded(
                 child: ListenableBuilder(
-                  listenable: Listenable.merge([BleService.link, AppSettings.battery, AppSettings.deviceState]),
+                  listenable: Listenable.merge([BleService.link, UsageService.tick, AppSettings.deviceState]),
                   builder: (context, _) => ListView(children: buildList()),
                 ),
               ),
@@ -206,8 +207,6 @@ class _DeviceScreenState extends State<DeviceScreen> {
     final link = BleService.link.value;
     final reconnecting = AppSettings.deviceState.value == DeviceState.reconnecting;
     final connectedId = BleService.connectedId;
-    final battery = AppSettings.battery.value;
-    final batteryText = battery == null ? '--' : '$battery%';
     final items = <Widget>[];
 
     // 1) 블루투스 권한이 없거나 꺼져 있을 때
@@ -229,7 +228,7 @@ class _DeviceScreenState extends State<DeviceScreen> {
     if (link == BleLink.connected && connectedId != null) {
       items.add(DeviceTile(
         name: connectedName ?? 'Hipper',
-        subText: '연결됨 · 배터리 $batteryText',
+        subText: '연결됨 · 지켜 준 시간 ${UsageService.formatClock(UsageService.todayMs())}',
         isStrong: true,
         isConnecting: false,
         isConnected: true,
