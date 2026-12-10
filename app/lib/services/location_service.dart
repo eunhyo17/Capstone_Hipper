@@ -26,6 +26,24 @@ class Hotspot {
   String get key => '${lat.toStringAsFixed(4)},${lng.toStringAsFixed(4)}';
 }
 
+// 알림 제외 구역 1곳 (사용자가 지도에서 지정)
+class QuietZone {
+  const QuietZone({
+    required this.lat,
+    required this.lng,
+    this.name,
+    this.radius = LocationService.quietRadius,
+  });
+
+  final double lat;
+  final double lng;
+  final String? name; // 장소 이름이나 주소 (못 찾으면 없음)
+  final double radius; // 반경(m)
+
+  bool contains(double lat, double lng) =>
+      Geolocator.distanceBetween(lat, lng, this.lat, this.lng) <= radius;
+}
+
 // 위치 사용 상태
 enum LocStatus {
   unknown, // 아직 확인 전
@@ -42,12 +60,16 @@ class LocationService {
   static const enterRadius = 30.0;   // 위험 장소에 이만큼 가까워지면 선경고
   static const leaveRadius = 50.0;   // 이만큼 멀어지면 '벗어남' (다음에 다시 들어오면 또 경고)
   static const cooldown = Duration(minutes: 10); // 같은 장소는 10분에 1번만 경고
+  static const quietRadius = 100.0;    // 알림 제외 구역 기본 반경(m)
+  static const quietRadiusMin = 50.0;  // 이보다 작으면 GPS 오차 때문에 안에 있어도 밖으로 판단할 수 있음
+  static const quietRadiusMax = 300.0;
 
   // 화면이 지켜볼 값
   static final status = ValueNotifier<LocStatus>(LocStatus.unknown);
   static final hotspots = ValueNotifier<List<Hotspot>>([]);
   static final nearest = ValueNotifier<double?>(null); // 가장 가까운 위험 장소까지 거리(m)
   static final position = ValueNotifier<Position?>(null); // 내 현재 위치 (지도용)
+  static final quietZones = ValueNotifier<List<QuietZone>>([]); // 알림 제외 구역
 
   // 마지막으로 받은 내 위치 (경고 기록할 때 바로 꺼내 씀)
   static Position? _last;
@@ -63,12 +85,14 @@ class LocationService {
   static final Map<String, DateTime> _lastWarned = {};
 
   static const _demoKey = 'demo_hotspots';
+  static const _quietKey = 'quiet_zones';
 
   // 앱 시작 후 한 번
   static Future<void> init() async {
     if (_initialized) return;
     _initialized = true;
     await _loadDemo();
+    await _loadQuiet();
     AlertStore.alerts.addListener(_recompute); // 경고가 추가되면 위험 장소 다시 계산
     _recompute();
     await start();
@@ -197,6 +221,9 @@ class LocationService {
   // ── 선경고 ──
   static void _preWarn(Hotspot h, double distance) {
     if (!AppSettings.isOn.value) return; // 안전 지킴이를 꺼 두었으면 안 함
+    // 제외 구역 안에서는 선경고만 안 함 (히퍼가 장애물을 보고 주는 경고는 그대로)
+    final me = _last;
+    if (me != null && quietZones.value.any((z) => z.contains(me.latitude, me.longitude))) return;
     final last = _lastWarned[h.key];
     if (last != null && DateTime.now().difference(last) < cooldown) return;
     _lastWarned[h.key] = DateTime.now();
@@ -212,6 +239,50 @@ class LocationService {
             : '최근 이 근처에서 경고 ${h.count}번 · 고개를 들고 걸어 주세요',
       );
     }
+  }
+
+  // ── 알림 제외 구역 ──
+  static Future<void> addQuietZone(
+    double lat,
+    double lng, {
+    String? name,
+    double radius = quietRadius,
+  }) async {
+    quietZones.value = [
+      ...quietZones.value,
+      QuietZone(lat: lat, lng: lng, name: name, radius: radius),
+    ];
+    await _saveQuiet();
+  }
+
+  static Future<void> removeQuietZone(QuietZone zone) async {
+    quietZones.value = quietZones.value.where((z) => z != zone).toList();
+    await _saveQuiet();
+  }
+
+  static Future<void> _saveQuiet() async {
+    final prefs = await SharedPreferences.getInstance();
+    final text = jsonEncode(
+      quietZones.value
+          .map((z) => {'lat': z.lat, 'lng': z.lng, 'name': z.name, 'radius': z.radius})
+          .toList(),
+    );
+    await prefs.setString(_quietKey, text);
+  }
+
+  static Future<void> _loadQuiet() async {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getString(_quietKey);
+    if (saved == null) return;
+    final list = jsonDecode(saved) as List;
+    quietZones.value = list
+        .map((e) => QuietZone(
+              lat: (e['lat'] as num).toDouble(),
+              lng: (e['lng'] as num).toDouble(),
+              name: e['name'] as String?,
+              radius: (e['radius'] as num?)?.toDouble() ?? quietRadius, // 예전에 만든 구역은 100m
+            ))
+        .toList();
   }
 
   // ── 시연용 ──
