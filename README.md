@@ -12,6 +12,16 @@
 
 <br>
 
+## 팀
+
+| 담당 | 이름 |
+|---|---|
+| 앱 | 류은효 |
+| 임베디드 | 이지형 |
+| AI | 조석훈 |
+
+<br>
+
 ## 동작 흐름
 
 걷는 것을 감지(IMU) → 카메라 켜짐 → 보드에서 AI로 사람·기둥·장애물 검출 → 위험하면 BLE로 앱에 전달 → iPhone 알림
@@ -131,9 +141,3 @@ flutter run --release -d <기기 ID>
 ## 사용한 오픈소스
 
 Flutter, ESP-IDF, Espressif esp-detection·esp-dl·ESP-PPQ, Ultralytics, 지도 © OpenStreetMap contributors
-
-<br>
-
-## 팀
-
-- 앱: 류은효, 임베디드: 이지형, AI: 조석훈
