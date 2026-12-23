@@ -1,6 +1,6 @@
 # 히퍼 (Hipper) : 보행 중 전방 위험 경고 디바이스
 
-<img src="app/assets/images/puang.png" width="160" alt="푸앙이">
+<img src="docs/hipper_main.png" width="300" alt="히퍼">
 
 > 캡스톤디자인 프로젝트
 
