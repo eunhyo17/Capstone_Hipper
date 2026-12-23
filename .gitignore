@@ -1,2 +1,21 @@
 .DS_Store
 .idea/
+
+# 펌웨어
+firmware/build/
+firmware/managed_components/
+firmware/records/
+firmware/sdkconfig.old
+# AI
+ai/data/
+ai/runs/
+*.pt
+*.onnx
+*.zip
+# 비밀 정보
+.env
+*.key
+*.pem
+secrets*
+# 노트북
+.ipynb_checkpoints/
