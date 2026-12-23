@@ -38,7 +38,3 @@ ESP-PPQ로 양자화했습니다. 민감한 8개 층만 16비트로 유지했습
 ## 코드
 
 [`hipper_data_final.ipynb`](hipper_data_final.ipynb): Google Colab에서 데이터 준비, 학습, INT8 변환, 신뢰도 선택까지 실행한 노트북입니다. 데이터와 이전 단계 가중치는 팀 드라이브에 있습니다.
-
-## 추후 추가할 파일
-
-- 평가 스크립트: `check_leak.py`, `eval_by_size.py`

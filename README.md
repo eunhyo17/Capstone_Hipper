@@ -4,10 +4,15 @@
 
 최신 코드는 `main` 브랜치입니다.
 
+## 동작 흐름
+
+걷는 것을 감지(IMU) → 카메라 켜짐 → 보드에서 AI로 사람·기둥·장애물 검출 → 위험하면 BLE로 앱에 전달 → iPhone 알림
+
 ## 구성
 
 - app/ : Flutter iOS 앱 (BLE로 히퍼와 연결, 경고 알림, 리포트, 위험 장소 지도, 기기 연결)
-- 히퍼 보드(펌웨어)와 AI 코드는 이 저장소에 포함되어 있지 않습니다.
+- ai/ : 검출 모델(ESPDet-Pico)과 학습·변환 노트북
+- 히퍼 보드(펌웨어) 코드는 아직 이 저장소에 포함되어 있지 않습니다.
 
 ## 실행 방법
 
@@ -43,6 +48,10 @@ flutter run --release -d <기기 ID>
 ## 주요 기능
 
 경고 알림 / 지켜 준 시간 / 리포트 / 위험 장소 지도 / 알림 제외 구역 / 재연결·상태 표시
+
+## 사용한 오픈소스
+
+Flutter, ESP-IDF, Espressif esp-detection·esp-dl·ESP-PPQ, Ultralytics, 지도 © OpenStreetMap contributors
 
 ## 팀
 
