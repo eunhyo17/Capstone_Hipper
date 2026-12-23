@@ -12,19 +12,11 @@
 
 <br>
 
-## 팀
-
-| 담당 | 이름 |
-|---|---|
-| 앱 | 류은효 |
-| 임베디드 | 이지형 |
-| AI | 조석훈 |
-
-<br>
-
 ## 동작 흐름
 
 걷는 것을 감지(IMU) → 카메라 켜짐 → 보드에서 AI로 사람·기둥·장애물 검출 → 위험하면 BLE로 앱에 전달 → iPhone 알림
+
+<br>
 
 ## 폴더 구조
 
@@ -132,11 +124,47 @@ flutter run --release -d <기기 ID>
 - iOS 시뮬레이터에서는 블루투스(BLE)를 쓸 수 없어 실기기가 필요합니다.
 - 히퍼 보드가 없으면 연결·경고 기능은 확인할 수 없고, 화면 구성만 볼 수 있습니다.
 
+<br>
+
 ## 앱 주요 기능
 
 경고 알림 / 지켜 준 시간 / 리포트 / 위험 장소 지도 / 알림 제외 구역 / 재연결·상태 표시
 
 <br>
+
+## 팀
+
+<table>
+  <tr>
+    <td align="center" width="260">
+      <a href="https://github.com/eunhyo17">
+        <img src="https://github.com/eunhyo17.png?size=200" width="100" alt="류은효"><br>
+        <b>류은효</b>
+      </a><br>
+      <sub>앱 (Flutter iOS)</sub><br>
+      BLE 연결, 경고 알림, 리포트, 위험 장소 지도
+    </td>
+    <td align="center" width="260">
+      <a href="https://github.com/shannah241029">
+        <img src="https://github.com/shannah241029.png?size=200" width="100" alt="이지형"><br>
+        <b>이지형</b>
+      </a><br>
+      <sub>임베디드 (ESP32-S3)</sub><br>
+      보행 감지, 카메라, AI 추론 탑재, 진동·BLE 경고
+    </td>
+    <td align="center" width="260">
+      <a href="https://github.com/SKHN918">
+        <img src="https://github.com/SKHN918.png?size=200" width="100" alt="조석훈"><br>
+        <b>조석훈</b>
+      </a><br>
+      <sub>AI</sub><br>
+      사람·기둥·장애물 검출 모델 학습, INT8 변환
+    </td>
+  </tr>
+</table>
+
+<br>
+
 
 ## 사용한 오픈소스
 
