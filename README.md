@@ -6,10 +6,21 @@
 - app/ : Flutter iOS 앱 (BLE로 히퍼와 연결, 경고 알림, 리포트, 위험 장소 지도, 기기 연결)
 
 ## 실행 방법
-cd app
-flutter pub get
-flutter run --release -d <기기 ID>
-(iOS 실기기, 블루투스·알림·위치 권한 필요)
+필요한 것: Mac, Flutter SDK, Xcode, iPhone(iOS) 실기기, 히퍼 보드(BLE 연결용)
+
+1. iPhone 설정 → 개인정보 보호 및 보안 → 개발자 모드 켜기 (재시작 필요)
+2. iPhone을 Mac에 케이블로 연결하고 "이 컴퓨터를 신뢰"
+3. 터미널에서:
+   cd app
+   flutter pub get
+   flutter devices          # 기기 ID 확인
+   flutter run --release -d <기기 ID>
+4. 처음 실행 시 "신뢰할 수 없는 개발자"가 뜨면
+   설정 → 일반 → VPN 및 기기 관리 → 내 Apple ID → 신뢰
+5. 앱에서 블루투스·알림·위치 권한을 허용
+
+※ 무료 Apple 계정으로 설치하면 약 7일 뒤 앱이 만료되어 다시 설치해야 합니다.
+※ iOS 시뮬레이터에서는 블루투스(BLE)를 쓸 수 없어 실기기가 필요합니다.
 
 ## 주요 기능
 - 경고 알림 / 지켜 준 시간 / 리포트 / 위험 장소 지도 / 알림 제외 구역 / 재연결·상태 표시
